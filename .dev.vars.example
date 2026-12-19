@@ -1,0 +1,6 @@
+# Copy to .dev.vars (gitignored). In production these are Worker secrets:
+#   npx wrangler secret put PASSCODE
+PASSCODE=change-me-to-something-long
+
+# Skips the passcode screen. Only honored for localhost/127.0.0.1 requests.
+DEV_AUTH_BYPASS=1
