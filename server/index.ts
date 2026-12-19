@@ -1,12 +1,13 @@
 import { isAuthed, login, logout } from "./auth.ts";
 import * as store from "./db.ts";
 import type { Env } from "./env.ts";
-import { HttpError, body, date, ids, json, macros, meal, num, str } from "./http.ts";
+import { HttpError, body, date, ids, json, macros, num, str } from "./http.ts";
 import type { Macros, NewFood } from "../src/types.ts";
 
 export type { Env };
 
 const MAX_RANGE_DAYS = 400;
+const NOTE_MAX = 200;
 
 function range(url: URL) {
   const from = date(url.searchParams.get("from"), "from");
@@ -27,18 +28,18 @@ function foodFields(raw: any, partial: boolean): Partial<NewFood> {
 
 async function createEntry(db: D1Database, raw: any) {
   const entryDate = date(raw.date);
-  const entryMeal = meal(raw.meal);
+  const note = str(raw.note, "note", { max: NOTE_MAX });
   const servings = num(raw.servings ?? 1, "servings", { min: 0.01, max: 1000 });
 
   if (raw.food_id !== undefined && raw.food_id !== null) {
     const food = await store.getFood(db, num(raw.food_id, "food_id", { min: 1 }));
     return store.addEntry(db, {
       date: entryDate,
-      meal: entryMeal,
       food_id: food.id,
       name: food.brand ? `${food.name} (${food.brand})` : food.name,
       serving: food.serving,
       servings,
+      note,
       kcal: food.kcal,
       protein_g: food.protein_g,
       carbs_g: food.carbs_g,
@@ -50,11 +51,11 @@ async function createEntry(db: D1Database, raw: any) {
   const saved = raw.save !== false ? await store.createFood(db, f) : null;
   return store.addEntry(db, {
     date: entryDate,
-    meal: entryMeal,
     food_id: saved?.id ?? null,
     name: f.brand ? `${f.name} (${f.brand})` : f.name,
     serving: f.serving ?? "",
     servings,
+    note,
     kcal: f.kcal,
     protein_g: f.protein_g,
     carbs_g: f.carbs_g,
@@ -87,12 +88,12 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
     const b = await body(req);
     const dates = [...new Set((Array.isArray(b.dates) ? b.dates : []).map((d: unknown) => date(d, "dates[]")))] as string[];
     if (dates.length === 0 || dates.length > 60) throw new HttpError(400, "dates must list 1 to 60 dates");
-    const created = await store.copyEntries(db, ids(b.ids), dates, b.meal ? meal(b.meal) : undefined);
+    const created = await store.copyEntries(db, ids(b.ids), dates);
     return json(200, { created });
   }
   if (method === "POST" && path === "/api/entries/move") {
     const b = await body(req);
-    const moved = await store.moveEntries(db, ids(b.ids), date(b.date), b.meal ? meal(b.meal) : undefined);
+    const moved = await store.moveEntries(db, ids(b.ids), date(b.date));
     return json(200, { moved });
   }
 
@@ -102,7 +103,7 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
       const b = await body(req);
       const patch: Record<string, unknown> = { ...macros(b, true) };
       if (b.date !== undefined) patch.date = date(b.date);
-      if (b.meal !== undefined) patch.meal = meal(b.meal);
+      if (b.note !== undefined) patch.note = str(b.note, "note", { max: NOTE_MAX });
       if (b.name !== undefined) patch.name = str(b.name, "name", { required: true });
       if (b.serving !== undefined) patch.serving = str(b.serving, "serving", { max: 100 });
       if (b.servings !== undefined) patch.servings = num(b.servings, "servings", { min: 0.01, max: 1000 });
@@ -115,8 +116,7 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
   }
 
   if (method === "GET" && path === "/api/foods") {
-    const mealParam = url.searchParams.get("meal");
-    return json(200, await store.searchFoods(db, url.searchParams.get("q") ?? "", mealParam ? meal(mealParam) : undefined));
+    return json(200, await store.searchFoods(db, url.searchParams.get("q") ?? ""));
   }
   if (method === "POST" && path === "/api/foods") {
     return json(201, await store.createFood(db, foodFields(await body(req), false) as NewFood));

@@ -23,13 +23,6 @@ test("recent use outranks the same count a long time ago", () => {
   assert.deepEqual(names(rankFoods(foods, "rice", { now: NOW })), ["New rice", "Old rice"]);
 });
 
-test("a food you usually log for this meal rises", () => {
-  const a = food("Eggs", { use_count: 3, last_used: daysAgo(5) });
-  const b = food("Toast", { use_count: 3, last_used: daysAgo(5) });
-  const ranked = rankFoods([a, b], "", { now: NOW, mealCounts: new Map([[b.id, 5]]) });
-  assert.equal(ranked[0].name, "Toast");
-});
-
 test("every word must match the name or brand", () => {
   const foods = [food("Chicken salad wrap"), food("Chicken breast"), food("Greek yogurt", { brand: "Fage" })];
   assert.deepEqual(names(rankFoods(foods, "chick wrap")), ["Chicken salad wrap"]);

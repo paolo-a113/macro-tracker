@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { addDays, dayOfMonth, label, todayStr, weekDates, weekdayLetter } from "../dates.ts";
 import { entryMacros, fmt, sum } from "../format.ts";
-import { MEALS } from "../types.ts";
-import type { DayData, DaySummary, Entry, Macros, Meal } from "../types.ts";
+import type { DayData, DaySummary, Entry, Macros } from "../types.ts";
 import { AddFood } from "./AddFood.tsx";
 import { DatesDialog } from "./DatesDialog.tsx";
 import { EntrySheet } from "./EntrySheet.tsx";
@@ -64,7 +63,7 @@ export function LogPage(props: { date: string; setDate: (d: string) => void; onS
   const [day, setDay] = useState<DayData | null>(null);
   const [week, setWeek] = useState<Map<string, DaySummary>>(new Map());
   const [version, setVersion] = useState(0);
-  const [adding, setAdding] = useState<Meal | null>(null);
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -117,15 +116,16 @@ export function LogPage(props: { date: string; setDate: (d: string) => void; onS
     setSelecting(false);
     setSelected(new Set());
   };
+  const plural = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
 
-  async function confirmDialog(dates: string[], meal?: Meal) {
+  async function confirmDialog(dates: string[]) {
     const ids = [...selected];
     if (dialog === "copy") {
-      const r = await api.copy(ids, dates, meal);
-      say(`Copied ${ids.length} ${ids.length === 1 ? "item" : "items"} to ${dates.length} ${dates.length === 1 ? "day" : "days"} (${r.created} entries)`);
+      const r = await api.copy(ids, dates);
+      say(`Copied ${plural(ids.length)} to ${dates.length} ${dates.length === 1 ? "day" : "days"} (${r.created} entries)`);
     } else {
-      await api.move(ids, dates[0], meal);
-      say(`Moved ${ids.length} ${ids.length === 1 ? "item" : "items"} to ${label(dates[0])}`);
+      await api.move(ids, dates[0]);
+      say(`Moved ${plural(ids.length)} to ${label(dates[0])}`);
     }
     setDialog(null);
     setWholeDay(false);
@@ -134,10 +134,10 @@ export function LogPage(props: { date: string; setDate: (d: string) => void; onS
   }
 
   async function deleteSelected() {
-    if (!window.confirm(`Delete ${selected.size} selected ${selected.size === 1 ? "item" : "items"}?`)) return;
+    if (!window.confirm(`Delete ${plural(selected.size)}?`)) return;
     try {
       await Promise.all([...selected].map((id) => api.deleteEntry(id)));
-      say(`Deleted ${selected.size} ${selected.size === 1 ? "item" : "items"}`);
+      say(`Deleted ${plural(selected.size)}`);
       stopSelecting();
       reload();
     } catch (e) {
@@ -187,71 +187,51 @@ export function LogPage(props: { date: string; setDate: (d: string) => void; onS
       {error && <p className="error">{error}</p>}
       {day && <Totals totals={day.totals} targets={day.targets} onSettings={props.onSettings} />}
 
-      <div className="toolbar">
+      <button className="primary add-main" onClick={() => setAdding(true)}>
+        + Add food
+      </button>
+
+      <div className="list-head">
+        <h3>{entries.length === 0 ? "Nothing logged yet" : `Logged · ${entries.length}`}</h3>
         {!selecting ? (
-          <>
-            <button className="secondary" disabled={entries.length === 0} onClick={() => setSelecting(true)}>
+          <span className="tools">
+            <button className="link" disabled={entries.length === 0} onClick={() => setSelecting(true)}>
               Select
             </button>
-            <button className="secondary" disabled={entries.length === 0} onClick={copyWholeDay}>
+            <button className="link" disabled={entries.length === 0} onClick={copyWholeDay}>
               Copy day to…
             </button>
-          </>
+          </span>
         ) : (
-          <>
-            <button className="secondary" onClick={() => setSelected(new Set(entries.map((e) => e.id)))}>
+          <span className="tools">
+            <button className="link" onClick={() => setSelected(new Set(entries.map((e) => e.id)))}>
               All
             </button>
-            <button className="secondary" onClick={stopSelecting}>
+            <button className="link" onClick={stopSelecting}>
               Cancel
             </button>
-          </>
+          </span>
         )}
       </div>
 
-      {MEALS.map((meal) => {
-        const items = entries.filter((e) => e.meal === meal);
-        const total = sum(items.map(entryMacros));
-        const ids = items.map((e) => e.id);
-        const allOn = ids.length > 0 && ids.every((id) => selected.has(id));
-        return (
-          <section key={meal} className="meal">
-            <div className="meal-head">
-              {selecting && ids.length > 0 && (
-                <input
-                  type="checkbox"
-                  checked={allOn}
-                  aria-label={`Select all ${meal}`}
-                  onChange={() => setSelected((s) => { const n = new Set(s); ids.forEach((id) => (allOn ? n.delete(id) : n.add(id))); return n; })}
-                />
-              )}
-              <h3>{meal[0].toUpperCase() + meal.slice(1)}</h3>
-              <span className="muted">{items.length > 0 ? `${fmt(total.kcal)} kcal` : ""}</span>
-              <button className="link add" onClick={() => setAdding(meal)}>
-                + Add
+      <ul className="entries">
+        {entries.map((e) => {
+          const m = entryMacros(e);
+          return (
+            <li key={e.id}>
+              {selecting && <input type="checkbox" checked={selected.has(e.id)} onChange={() => toggle(e.id)} aria-label={`Select ${e.name}`} />}
+              <button className="row-main" onClick={() => (selecting ? toggle(e.id) : setEditing(e))}>
+                <span className="name">{e.name}</span>
+                <span className="sub">
+                  {fmt(e.servings, 2)} × {e.serving || "serving"} · P {fmt(m.protein_g)} C {fmt(m.carbs_g)} F {fmt(m.fat_g)}
+                </span>
+                {e.note && <span className="note-line">{e.note}</span>}
               </button>
-            </div>
-            {items.length === 0 && <p className="empty">Nothing logged</p>}
-            <ul className="entries">
-              {items.map((e) => {
-                const m = entryMacros(e);
-                return (
-                  <li key={e.id}>
-                    {selecting && <input type="checkbox" checked={selected.has(e.id)} onChange={() => toggle(e.id)} aria-label={`Select ${e.name}`} />}
-                    <button className="row-main" onClick={() => (selecting ? toggle(e.id) : setEditing(e))}>
-                      <span className="name">{e.name}</span>
-                      <span className="sub">
-                        {fmt(e.servings, 2)} × {e.serving || "serving"} · P {fmt(m.protein_g)} C {fmt(m.carbs_g)} F {fmt(m.fat_g)}
-                      </span>
-                    </button>
-                    <span className="kcal">{fmt(m.kcal)}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        );
-      })}
+              <span className="kcal">{fmt(m.kcal)}</span>
+            </li>
+          );
+        })}
+      </ul>
 
       {selecting && (
         <div className="actionbar">
@@ -269,7 +249,7 @@ export function LogPage(props: { date: string; setDate: (d: string) => void; onS
       )}
 
       {toast && <div className="toast">{toast}</div>}
-      {adding && <AddFood date={date} meal={adding} onClose={() => setAdding(null)} onChanged={reload} />}
+      {adding && <AddFood date={date} onClose={() => setAdding(false)} onChanged={reload} />}
       {editing && <EntrySheet key={editing.id} entry={editing} onClose={() => setEditing(null)} onChanged={reload} />}
       {dialog && (
         <DatesDialog

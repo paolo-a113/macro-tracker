@@ -1,5 +1,5 @@
 import { MACRO_FIELDS } from "../src/types.ts";
-import type { DayData, DaySummary, Entry, Food, Macros, Meal, NewFood } from "../src/types.ts";
+import type { DayData, DaySummary, Entry, Food, Macros, NewFood } from "../src/types.ts";
 import { HttpError, round } from "./http.ts";
 import { rankFoods } from "./rank.ts";
 
@@ -128,18 +128,9 @@ export async function archiveFood(db: D1Database, id: number) {
   await db.prepare("update foods set archived = 1 where id = ?1").bind(id).run();
 }
 
-export async function searchFoods(db: D1Database, q: string, meal?: Meal): Promise<Food[]> {
-  const [{ results: foods }, mealRows] = await Promise.all([
-    db.prepare("select * from foods where archived = 0 limit 5000").all<Food>(),
-    meal
-      ? db
-          .prepare("select food_id, count(*) as n from entries where meal = ?1 and food_id is not null group by food_id")
-          .bind(meal)
-          .all<{ food_id: number; n: number }>()
-      : Promise.resolve({ results: [] as { food_id: number; n: number }[] }),
-  ]);
-  const mealCounts = new Map(mealRows.results.map((r) => [r.food_id, r.n]));
-  return rankFoods(foods, q, { mealCounts });
+export async function searchFoods(db: D1Database, q: string): Promise<Food[]> {
+  const { results: foods } = await db.prepare("select * from foods where archived = 0 limit 5000").all<Food>();
+  return rankFoods(foods, q);
 }
 
 async function touchFood(db: D1Database, id: number) {
@@ -150,20 +141,20 @@ async function touchFood(db: D1Database, id: number) {
 
 export interface NewEntry extends Macros {
   date: string;
-  meal: Meal;
   food_id: number | null;
   name: string;
   serving: string;
   servings: number;
+  note: string;
 }
 
 export async function addEntry(db: D1Database, e: NewEntry): Promise<Entry> {
   const row = await db
     .prepare(
-      `insert into entries (date, meal, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, created_at)
+      `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, created_at)
        values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) returning *`,
     )
-    .bind(e.date, e.meal, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, now())
+    .bind(e.date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, now())
     .first<Entry>();
   if (e.food_id) await touchFood(db, e.food_id);
   return row!;
@@ -177,7 +168,7 @@ export async function getEntry(db: D1Database, id: number): Promise<Entry> {
 
 export async function updateEntry(db: D1Database, id: number, patch: Partial<NewEntry>): Promise<Entry> {
   await getEntry(db, id);
-  const cols = ["date", "meal", "name", "serving", "servings", "kcal", "protein_g", "carbs_g", "fat_g"] as const;
+  const cols = ["date", "name", "serving", "servings", "kcal", "protein_g", "carbs_g", "fat_g", "note"] as const;
   const sets: string[] = [];
   const values: unknown[] = [];
   for (const c of cols) {
@@ -209,31 +200,26 @@ async function entriesByIds(db: D1Database, ids: number[]): Promise<Entry[]> {
 }
 
 /** Copies entries onto every given date (any date, past or future). Returns how many entries were created. */
-export async function copyEntries(db: D1Database, ids: number[], dates: string[], mealOverride?: Meal): Promise<number> {
+export async function copyEntries(db: D1Database, ids: number[], dates: string[]): Promise<number> {
   const source = await entriesByIds(db, ids);
   const insert = db.prepare(
-    `insert into entries (date, meal, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, created_at)
+    `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, created_at)
      values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
   );
   const stamp = now();
   const statements = dates.flatMap((date) =>
-    source.map((e) =>
-      insert.bind(date, mealOverride ?? e.meal, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, stamp),
-    ),
+    source.map((e) => insert.bind(date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, stamp)),
   );
   await runBatched(db, statements);
   return statements.length;
 }
 
-/** Moves entries to one date (and optionally a different meal). */
-export async function moveEntries(db: D1Database, ids: number[], date: string, mealOverride?: Meal): Promise<number> {
+/** Moves entries to one date. */
+export async function moveEntries(db: D1Database, ids: number[], date: string): Promise<number> {
   await entriesByIds(db, ids);
   const statements: D1PreparedStatement[] = [];
   for (const part of chunks(ids)) {
-    const sql = mealOverride
-      ? `update entries set date = ?1, meal = ?2 where id in (${part.map((_, i) => `?${i + 3}`).join(", ")})`
-      : `update entries set date = ?1 where id in (${part.map((_, i) => `?${i + 2}`).join(", ")})`;
-    statements.push(db.prepare(sql).bind(date, ...(mealOverride ? [mealOverride] : []), ...part));
+    statements.push(db.prepare(`update entries set date = ?1 where id in (${part.map((_, i) => `?${i + 2}`).join(", ")})`).bind(date, ...part));
   }
   await runBatched(db, statements);
   return ids.length;

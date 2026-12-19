@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { api } from "../api.ts";
 import { fmt } from "../format.ts";
-import { MEALS } from "../types.ts";
-import type { Entry, Meal } from "../types.ts";
+import type { Entry } from "../types.ts";
 import { FoodForm, Stepper, parseFood, toValues } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
 import { Sheet } from "./Sheet.tsx";
@@ -10,7 +9,7 @@ import { Sheet } from "./Sheet.tsx";
 export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged: () => void }) {
   const e = props.entry;
   const [servings, setServings] = useState(String(e.servings));
-  const [meal, setMeal] = useState<Meal>(e.meal);
+  const [note, setNote] = useState(e.note);
   const [date, setDate] = useState(e.date);
   const [editMacros, setEditMacros] = useState(false);
   const [values, setValues] = useState<FoodValues>(toValues(e));
@@ -22,7 +21,7 @@ export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged
     const n = Number(servings);
     if (!Number.isFinite(n) || n <= 0) return setError("Servings must be more than 0.");
     if (!date) return setError("Pick a date.");
-    const patch: Record<string, unknown> = { servings: n, meal, date };
+    const patch: Record<string, unknown> = { servings: n, note, date };
     let food = null;
     if (editMacros) {
       const parsed = parseFood(values);
@@ -68,14 +67,8 @@ export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged
           </p>
         )}
         <label>
-          Meal
-          <select value={meal} onChange={(ev) => setMeal(ev.target.value as Meal)}>
-            {MEALS.map((m) => (
-              <option key={m} value={m}>
-                {m[0].toUpperCase() + m.slice(1)}
-              </option>
-            ))}
-          </select>
+          Note (optional)
+          <input value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="pre-workout, shared, anything…" maxLength={200} />
         </label>
         <label>
           Day

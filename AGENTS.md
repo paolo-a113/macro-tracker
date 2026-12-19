@@ -19,6 +19,8 @@ Cloudflare Worker + D1, React + Vite, built with `@cloudflare/vite-plugin` 1.x. 
 ## Rules for the code
 - All `/api/*` routes except login/logout/session require a session; new routes get that automatically in `handle()`. Keep it that way.
 - Entries store per-serving macros copied from the food at log time. Never make an entry read live food macros.
+- Days are deliberately freeform: no meal slots and no times. Order is by entry id; the only label is the optional free-text `note`.
+  Do not reintroduce fixed categories.
 - D1 allows 100 bound parameters per query: chunk any `in (...)` list and batch inserts (see `CHUNK` in `server/db.ts`).
 - Migrations are append-only. Remote database changes need `npm run db:migrate:remote`.
 - Validate every input with the helpers in `server/http.ts` and return 4xx, never 500, for bad input.

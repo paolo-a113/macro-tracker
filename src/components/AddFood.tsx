@@ -1,16 +1,23 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { fmt } from "../format.ts";
-import { MEALS } from "../types.ts";
-import type { Food, Meal } from "../types.ts";
+import type { Food } from "../types.ts";
 import { FoodForm, Stepper, emptyFood, parseFood } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
 import { Sheet } from "./Sheet.tsx";
 
 type Tab = "mine" | "new" | "quick";
 
-function Picked(props: { food: Food; onBack: () => void; onAdd: (servings: number) => Promise<void> }) {
+const NoteInput = (props: { value: string; onChange: (v: string) => void }) => (
+  <label>
+    Note (optional)
+    <input value={props.value} onChange={(e) => props.onChange(e.target.value)} placeholder="pre-workout, shared, anything…" maxLength={200} />
+  </label>
+);
+
+function Picked(props: { food: Food; onBack: () => void; onAdd: (servings: number, note: string) => Promise<void> }) {
   const [servings, setServings] = useState("1");
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const n = Number(servings);
   const valid = Number.isFinite(n) && n > 0;
@@ -34,13 +41,14 @@ function Picked(props: { food: Food; onBack: () => void; onAdd: (servings: numbe
           {fmt(f.kcal * n)} kcal <span className="muted">· P {fmt(f.protein_g * n, 1)} · C {fmt(f.carbs_g * n, 1)} · F {fmt(f.fat_g * n, 1)}</span>
         </p>
       )}
+      <NoteInput value={note} onChange={setNote} />
       <button
         className="primary"
         disabled={!valid || busy}
         onClick={async () => {
           setBusy(true);
           try {
-            await props.onAdd(n);
+            await props.onAdd(n, note);
           } finally {
             setBusy(false);
           }
@@ -52,14 +60,14 @@ function Picked(props: { food: Food; onBack: () => void; onAdd: (servings: numbe
   );
 }
 
-export function AddFood(props: { date: string; meal: Meal; onClose: () => void; onChanged: () => void }) {
-  const [meal, setMeal] = useState<Meal>(props.meal);
+export function AddFood(props: { date: string; onClose: () => void; onChanged: () => void }) {
   const [tab, setTab] = useState<Tab>("mine");
   const [q, setQ] = useState("");
   const [foods, setFoods] = useState<Food[] | null>(null);
   const [picked, setPicked] = useState<Food | null>(null);
   const [values, setValues] = useState<FoodValues>(emptyFood);
   const [servings, setServings] = useState("1");
+  const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [flash, setFlash] = useState("");
 
@@ -68,7 +76,7 @@ export function AddFood(props: { date: string; meal: Meal; onClose: () => void; 
     let cancelled = false;
     const t = setTimeout(async () => {
       try {
-        const res = await api.foods(q, meal);
+        const res = await api.foods(q);
         if (!cancelled) setFoods(res);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Search failed");
@@ -78,12 +86,12 @@ export function AddFood(props: { date: string; meal: Meal; onClose: () => void; 
       cancelled = true;
       clearTimeout(t);
     };
-  }, [q, meal, tab]);
+  }, [q, tab]);
 
-  async function logFood(food: Food, n: number) {
+  async function logFood(food: Food, n: number, entryNote = "") {
     try {
-      await api.addEntry({ date: props.date, meal, servings: n, food_id: food.id });
-      setFlash(`Added ${n === 1 ? "" : `${n} × `}${food.name} to ${meal}`);
+      await api.addEntry({ date: props.date, servings: n, food_id: food.id, note: entryNote });
+      setFlash(`Added ${n === 1 ? "" : `${n} × `}${food.name}`);
       setPicked(null);
       setError("");
       props.onChanged();
@@ -98,10 +106,11 @@ export function AddFood(props: { date: string; meal: Meal; onClose: () => void; 
     const n = Number(servings);
     if (!Number.isFinite(n) || n <= 0) return setError("Servings must be more than 0.");
     try {
-      await api.addEntry({ date: props.date, meal, servings: n, food: { ...parsed, name: parsed.name || "Quick add" }, save });
-      setFlash(`Added ${parsed.name || "Quick add"} to ${meal}`);
+      await api.addEntry({ date: props.date, servings: n, note, food: { ...parsed, name: parsed.name || "Quick add" }, save });
+      setFlash(`Added ${parsed.name || "Quick add"}`);
       setValues(emptyFood);
       setServings("1");
+      setNote("");
       setError("");
       props.onChanged();
     } catch (e) {
@@ -111,13 +120,6 @@ export function AddFood(props: { date: string; meal: Meal; onClose: () => void; 
 
   return (
     <Sheet title="Add food" onClose={props.onClose}>
-      <div className="seg">
-        {MEALS.map((m) => (
-          <button key={m} className={m === meal ? "active" : ""} onClick={() => setMeal(m)}>
-            {m[0].toUpperCase() + m.slice(1)}
-          </button>
-        ))}
-      </div>
       <div className="seg tabs">
         {([["mine", "My foods"], ["new", "New food"], ["quick", "Quick add"]] as const).map(([id, text]) => (
           <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); setPicked(null); }}>
@@ -159,7 +161,7 @@ export function AddFood(props: { date: string; meal: Meal; onClose: () => void; 
         </>
       )}
 
-      {tab === "mine" && picked && <Picked food={picked} onBack={() => setPicked(null)} onAdd={(n) => logFood(picked, n)} />}
+      {tab === "mine" && picked && <Picked food={picked} onBack={() => setPicked(null)} onAdd={(n, entryNote) => logFood(picked, n, entryNote)} />}
 
       {tab === "new" && (
         <div className="form">
@@ -168,6 +170,7 @@ export function AddFood(props: { date: string; meal: Meal; onClose: () => void; 
             Servings eaten
             <Stepper value={servings} onChange={setServings} />
           </label>
+          <NoteInput value={note} onChange={setNote} />
           <button className="primary" onClick={() => submitNew(true)}>
             Save to My foods &amp; add
           </button>
@@ -181,6 +184,7 @@ export function AddFood(props: { date: string; meal: Meal; onClose: () => void; 
             <input value={values.name} onChange={(e) => setValues({ ...values, name: e.target.value })} placeholder="Quick add" />
           </label>
           <FoodForm values={values} onChange={setValues} hideName />
+          <NoteInput value={note} onChange={setNote} />
           <button className="primary" onClick={() => submitNew(false)}>
             Add without saving
           </button>

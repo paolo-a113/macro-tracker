@@ -3,9 +3,11 @@
 A personal calorie and macro log, built as an installable phone web app (PWA). It exists because Cal AI would not let me
 fix past days, kept getting macros wrong, and searched a giant database instead of the foods I actually eat.
 
+- **Freeform days.** No breakfast/lunch/dinner slots and no times: a day is one list, in the order you added things. Any entry
+  can carry an optional free-text note ("pre-workout", "shared", anything).
 - **Every day is editable.** Log, edit, delete, copy or move on any date, past or future. Nothing is locked.
-- **Copy/move anywhere.** Select entries (or "Copy day to…"), pick one or many dates, optionally force a meal. Good for meal prep.
-- **Your foods first.** Search ranks what you eat often, recently, and for that meal. An empty search is your usual foods.
+- **Copy/move anywhere.** Select entries (or "Copy day to…") and pick one or many dates. Notes come along. Good for meal prep.
+- **Your foods first.** Search ranks what you eat often and recently. An empty search is your usual foods.
 - **Fix wrong macros once.** Edit an entry's macros, and optionally fix the food in My foods for next time.
 - **History never changes underneath you.** Each entry keeps the macros it was logged with, so editing a food later does not rewrite past days.
 - **Targets by date.** A new target applies from a chosen day onward; earlier days keep theirs.

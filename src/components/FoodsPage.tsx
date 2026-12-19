@@ -37,7 +37,7 @@ function EditFood(props: { food: Food; onClose: () => void; onChanged: () => voi
     <Sheet title={props.food.name} onClose={props.onClose}>
       <div className="form">
         <FoodForm values={values} onChange={setValues} />
-        <p className="note">Changing a food does not change meals you already logged.</p>
+        <p className="note">Changing a food does not change what you already logged.</p>
         {error && <p className="error">{error}</p>}
         <button className="primary" onClick={save}>
           Save

@@ -3,8 +3,6 @@ import type { Food } from "../src/types.ts";
 const DAY_MS = 86_400_000;
 
 export interface RankContext {
-  /** How many times each food was logged for the meal being searched (food id -> count). */
-  mealCounts?: Map<number, number>;
   now?: number;
 }
 
@@ -15,7 +13,6 @@ function score(food: Food, tokens: string[], query: string, ctx: RankContext): n
     const days = Math.max(0, (now - Date.parse(food.last_used)) / DAY_MS);
     s += 2 / (1 + days / 7);
   }
-  s += Math.min(ctx.mealCounts?.get(food.id) ?? 0, 5) * 0.4;
 
   if (query) {
     const name = food.name.toLowerCase();
@@ -27,7 +24,7 @@ function score(food: Food, tokens: string[], query: string, ctx: RankContext): n
   return s;
 }
 
-/** Your own foods, best first: what you eat often and recently (and for this meal) beats alphabetical. */
+/** Your own foods, best first: what you eat often and recently beats alphabetical. */
 export function rankFoods(foods: Food[], q: string, ctx: RankContext = {}, limit = 40): Food[] {
   const query = q.trim().toLowerCase();
   const tokens = query.split(/\s+/).filter(Boolean);

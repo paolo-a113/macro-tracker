@@ -1,4 +1,4 @@
-import type { DayData, DaySummary, Entry, Food, Macros, Meal, NewFood } from "./types.ts";
+import type { DayData, DaySummary, Entry, Food, Macros, NewFood } from "./types.ts";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -19,8 +19,8 @@ const send = (method: string, body?: unknown): RequestInit => ({
 
 export interface EntryInput {
   date: string;
-  meal: Meal;
   servings: number;
+  note?: string;
   food_id?: number;
   food?: NewFood;
   save?: boolean;
@@ -37,10 +37,10 @@ export const api = {
   addEntry: (input: EntryInput) => request<Entry>("/api/entries", send("POST", input)),
   updateEntry: (id: number, patch: Partial<Entry>) => request<Entry>(`/api/entries/${id}`, send("PATCH", patch)),
   deleteEntry: (id: number) => request(`/api/entries/${id}`, send("DELETE")),
-  copy: (ids: number[], dates: string[], meal?: Meal) => request<{ created: number }>("/api/entries/copy", send("POST", { ids, dates, meal })),
-  move: (ids: number[], date: string, meal?: Meal) => request<{ moved: number }>("/api/entries/move", send("POST", { ids, date, meal })),
+  copy: (ids: number[], dates: string[]) => request<{ created: number }>("/api/entries/copy", send("POST", { ids, dates })),
+  move: (ids: number[], date: string) => request<{ moved: number }>("/api/entries/move", send("POST", { ids, date })),
 
-  foods: (q: string, meal?: Meal) => request<Food[]>(`/api/foods?q=${encodeURIComponent(q)}${meal ? `&meal=${meal}` : ""}`),
+  foods: (q: string) => request<Food[]>(`/api/foods?q=${encodeURIComponent(q)}`),
   createFood: (f: NewFood) => request<Food>("/api/foods", send("POST", f)),
   updateFood: (id: number, f: Partial<NewFood>) => request<Food>(`/api/foods/${id}`, send("PATCH", f)),
   deleteFood: (id: number) => request(`/api/foods/${id}`, send("DELETE")),

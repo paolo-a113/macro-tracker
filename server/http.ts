@@ -1,5 +1,5 @@
-import { MACRO_FIELDS, MEALS } from "../src/types.ts";
-import type { Macros, Meal } from "../src/types.ts";
+import { MACRO_FIELDS } from "../src/types.ts";
+import type { Macros } from "../src/types.ts";
 
 export class HttpError extends Error {
   status: number;
@@ -26,13 +26,6 @@ export function isDate(v: unknown): v is string {
 export function date(v: unknown, label = "date"): string {
   if (!isDate(v)) throw new HttpError(400, `${label} must be a real date (YYYY-MM-DD)`);
   return v;
-}
-
-export function meal(v: unknown): Meal {
-  if (typeof v !== "string" || !(MEALS as readonly string[]).includes(v)) {
-    throw new HttpError(400, `meal must be one of ${MEALS.join(", ")}`);
-  }
-  return v as Meal;
 }
 
 export function num(v: unknown, label: string, opts: { min?: number; max?: number } = {}): number {

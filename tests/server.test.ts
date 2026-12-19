@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sumEntries } from "../server/db.ts";
-import { HttpError, date, ids, isDate, macros, meal, num, str } from "../server/http.ts";
+import { HttpError, date, ids, isDate, macros, num, str } from "../server/http.ts";
 import type { Entry } from "../src/types.ts";
 
 const entry = (servings: number, kcal: number, p = 0): Entry => ({
-  id: 1, date: "2026-12-18", meal: "lunch", food_id: null, name: "x", serving: "", servings, kcal, protein_g: p, carbs_g: 0, fat_g: 0,
+  id: 1, date: "2026-12-18", food_id: null, name: "x", serving: "", servings, note: "", kcal, protein_g: p, carbs_g: 0, fat_g: 0,
 });
 
 test("day totals multiply per-serving macros by servings", () => {
@@ -34,15 +34,16 @@ test("numbers are bounded and must be numeric", () => {
   assert.throws(() => num("", "x"), HttpError);
 });
 
-test("meals are limited to the four slots", () => {
-  assert.equal(meal("snack"), "snack");
-  assert.throws(() => meal("brunch"), HttpError);
-});
-
 test("food macros need calories; other macros default to 0", () => {
   assert.deepEqual(macros({ kcal: 100 }), { kcal: 100, protein_g: 0, carbs_g: 0, fat_g: 0 });
   assert.throws(() => macros({ protein_g: 5 }), HttpError);
   assert.deepEqual(macros({ protein_g: 5 }, true), { protein_g: 5 });
+});
+
+test("an optional note can be empty, free text, and is length limited", () => {
+  assert.equal(str(undefined, "note", { max: 200 }), "");
+  assert.equal(str("  pre-workout, shared with Sam ", "note", { max: 200 }), "pre-workout, shared with Sam");
+  assert.throws(() => str("n".repeat(201), "note", { max: 200 }), HttpError);
 });
 
 test("text is trimmed and length limited", () => {

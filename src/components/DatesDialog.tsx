@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { addDays, label, nextWeekdays, todayStr } from "../dates.ts";
-import { MEALS } from "../types.ts";
-import type { Meal } from "../types.ts";
 import { Sheet } from "./Sheet.tsx";
 
 export function DatesDialog(props: {
@@ -9,11 +7,10 @@ export function DatesDialog(props: {
   count: number;
   baseDate: string;
   onCancel: () => void;
-  onConfirm: (dates: string[], meal?: Meal) => Promise<void>;
+  onConfirm: (dates: string[]) => Promise<void>;
 }) {
   const single = props.mode === "move";
   const [dates, setDates] = useState<string[]>([]);
-  const [meal, setMeal] = useState<Meal | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -31,7 +28,7 @@ export function DatesDialog(props: {
   async function go() {
     setBusy(true);
     try {
-      await props.onConfirm(dates, meal || undefined);
+      await props.onConfirm(dates);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed");
       setBusy(false);
@@ -62,17 +59,6 @@ export function DatesDialog(props: {
             </button>
           ))}
         </div>
-        <label>
-          Meal
-          <select value={meal} onChange={(e) => setMeal(e.target.value as Meal | "")}>
-            <option value="">Keep each item’s meal</option>
-            {MEALS.map((m) => (
-              <option key={m} value={m}>
-                Put all in {m}
-              </option>
-            ))}
-          </select>
-        </label>
         {error && <p className="error">{error}</p>}
         <button className="primary" disabled={busy || dates.length === 0} onClick={go}>
           {single ? "Move" : "Copy"} to {dates.length || "…"} {dates.length === 1 ? "day" : "days"}

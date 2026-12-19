@@ -1,6 +1,3 @@
-export const MEALS = ["breakfast", "lunch", "dinner", "snack"] as const;
-export type Meal = (typeof MEALS)[number];
-
 export interface Macros {
   kcal: number;
   protein_g: number;
@@ -23,11 +20,12 @@ export interface Food extends Macros {
 export interface Entry extends Macros {
   id: number;
   date: string;
-  meal: Meal;
   food_id: number | null;
   name: string;
   serving: string;
   servings: number;
+  /** Free text, never required: "pre-workout", "shared", anything. */
+  note: string;
 }
 
 export interface DayData {
