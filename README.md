@@ -28,6 +28,8 @@ at iPhone size; needs the dev server running on an **empty** local database, and
 
 ## Deploy (Cloudflare Workers + D1)
 
+Live at https://macro-tracker.table-share.workers.dev (Worker `macro-tracker`, D1 database `macro-tracker`, id in `wrangler.jsonc`).
+
 ```
 npx wrangler d1 create macro-tracker        # once; put the printed id in wrangler.jsonc
 npm run db:migrate:remote                   # after adding anything to migrations/

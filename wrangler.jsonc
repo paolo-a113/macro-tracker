@@ -10,8 +10,7 @@
     {
       "binding": "DB",
       "database_name": "macro-tracker",
-      // Placeholder for local dev. Replace with the id printed by `wrangler d1 create macro-tracker` before deploying.
-      "database_id": "00000000-0000-4000-8000-000000000000",
+      "database_id": "1e781cf1-2219-4f75-bba4-e2b900e6081a",
       "migrations_dir": "migrations"
     }
   ],
