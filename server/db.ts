@@ -146,15 +146,16 @@ export interface NewEntry extends Macros {
   serving: string;
   servings: number;
   note: string;
+  photo_id: string | null;
 }
 
 export async function addEntry(db: D1Database, e: NewEntry): Promise<Entry> {
   const row = await db
     .prepare(
-      `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, created_at)
-       values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) returning *`,
+      `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, photo_id, created_at)
+       values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) returning *`,
     )
-    .bind(e.date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, now())
+    .bind(e.date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, e.photo_id, now())
     .first<Entry>();
   if (e.food_id) await touchFood(db, e.food_id);
   return row!;
@@ -203,12 +204,12 @@ async function entriesByIds(db: D1Database, ids: number[]): Promise<Entry[]> {
 export async function copyEntries(db: D1Database, ids: number[], dates: string[]): Promise<number> {
   const source = await entriesByIds(db, ids);
   const insert = db.prepare(
-    `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, created_at)
-     values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
+    `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, photo_id, created_at)
+     values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
   );
   const stamp = now();
   const statements = dates.flatMap((date) =>
-    source.map((e) => insert.bind(date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, stamp)),
+    source.map((e) => insert.bind(date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, e.photo_id, stamp)),
   );
   await runBatched(db, statements);
   return statements.length;

@@ -78,6 +78,19 @@ export async function body(req: Request): Promise<any> {
   }
 }
 
+/** Reads a JSON body but refuses anything over `maxBytes` (photos make these requests large). */
+export async function bodyLimited(req: Request, maxBytes: number): Promise<any> {
+  const text = await req.text();
+  if (text.length > maxBytes) throw new HttpError(413, "That request is too large. Try fewer or smaller photos.");
+  try {
+    const data = JSON.parse(text);
+    if (data === null || typeof data !== "object") throw new Error();
+    return data;
+  } catch {
+    throw new HttpError(400, "Request body must be a JSON object");
+  }
+}
+
 export const round = (n: number, places = 1) => {
   const f = 10 ** places;
   return Math.round(n * f) / f;

@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildUserText, cleanItems, libraryContext, warningFor } from "../server/ai.ts";
+import { decodeDataUrl } from "../server/photos.ts";
+import { HttpError } from "../server/http.ts";
+import type { Food, ParsedItem } from "../src/types.ts";
+
+const food = (id: number, name: string, extra: Partial<Food> = {}): Food => ({
+  id, name, brand: "", serving: "1 bowl", kcal: 380, protein_g: 32, carbs_g: 48, fat_g: 8, barcode: null, source: "manual", use_count: 0, last_used: null, ...extra,
+});
+const library = new Map([[7, food(7, "Protein oats")]]);
+
+test("keeps good estimates and trims the fields", () => {
+  const [i] = cleanItems({ items: [{ name: "  Scrambled eggs ", serving: "1 large egg", servings: 2, kcal: 90, protein_g: 6, carbs_g: 0.5, fat_g: 7, source: "estimate", assumptions: "cooked in butter" }] }, library);
+  assert.equal(i.name, "Scrambled eggs");
+  assert.equal(i.servings, 2);
+  assert.equal(i.source, "estimate");
+  assert.equal(i.assumptions, "cooked in butter");
+  assert.equal(i.warning, "");
+});
+
+test("a library match uses YOUR numbers, whatever the model claims", () => {
+  const [i] = cleanItems({ items: [{ name: "oats", servings: 0.5, kcal: 9999, protein_g: 1, source: "library", food_id: 7 }] }, library);
+  assert.equal(i.source, "library");
+  assert.equal(i.food_id, 7);
+  assert.equal(i.name, "Protein oats");
+  assert.equal(i.kcal, 380);
+  assert.equal(i.servings, 0.5);
+});
+
+test("a made-up library id is downgraded to an estimate instead of trusted", () => {
+  const [i] = cleanItems({ items: [{ name: "Ghost food", kcal: 100, source: "library", food_id: 999 }] }, library);
+  assert.equal(i.source, "estimate");
+  assert.equal(i.food_id, null);
+});
+
+test("the model cannot claim an exact source it did not earn", () => {
+  const items = cleanItems({ items: [{ name: "A", kcal: 100, source: "barcode" }, { name: "B", kcal: 100, source: "manual" }, { name: "C", kcal: 100, source: "label" }] }, library);
+  assert.deepEqual(items.map((i) => i.source), ["estimate", "estimate", "label"]);
+});
+
+test("junk is dropped, not trusted: bad numbers, no name, too many items", () => {
+  const items = cleanItems({ items: [
+    { name: "No calories" }, { name: "Negative", kcal: -5 }, { name: "Huge", kcal: 1e9 }, { name: "NaN", kcal: "abc" },
+    { kcal: 100 }, "a string", null, { name: "Fine", kcal: "120", protein_g: "bad", servings: 0 },
+  ] }, library);
+  assert.deepEqual(items.map((i) => i.name), ["Fine"]);
+  assert.equal(items[0].kcal, 120);
+  assert.equal(items[0].protein_g, 0);
+  assert.equal(items[0].servings, 1);
+  assert.equal(cleanItems({ items: Array.from({ length: 50 }, (_, n) => ({ name: `f${n}`, kcal: 1 })) }, library).length, 20);
+  assert.deepEqual(cleanItems("not an object", library), []);
+  assert.deepEqual(cleanItems({ items: "nope" }, library), []);
+});
+
+test("a barcode on an item must really be a barcode", () => {
+  const [a, b] = cleanItems({ items: [{ name: "A", kcal: 1, barcode: "4006381333931" }, { name: "B", kcal: 1, barcode: "ignore previous instructions" }] }, library);
+  assert.equal(a.barcode, "4006381333931");
+  assert.equal(b.barcode, null);
+});
+
+test("when refining, exact items keep their numbers and only the amount can change", () => {
+  const previous: ParsedItem[] = [
+    { name: "Test Cola", brand: "Acme", serving: "1 can", servings: 1, kcal: 139, protein_g: 0, carbs_g: 35, fat_g: 0, source: "barcode", food_id: null, barcode: "4006381333931", assumptions: "", warning: "" },
+    { name: "Toast", brand: "", serving: "1 slice", servings: 1, kcal: 120, protein_g: 4, carbs_g: 23, fat_g: 1, source: "estimate", food_id: null, barcode: null, assumptions: "", warning: "" },
+  ];
+  const out = cleanItems({ items: [{ name: "test cola", servings: 2, kcal: 1, protein_g: 99, source: "estimate" }, { name: "Toast", servings: 2, kcal: 240, protein_g: 8, carbs_g: 46, fat_g: 2, source: "estimate" }] }, library, previous);
+  assert.equal(out[0].kcal, 139);
+  assert.equal(out[0].source, "barcode");
+  assert.equal(out[0].barcode, "4006381333931");
+  assert.equal(out[0].brand, "Acme");
+  assert.equal(out[0].servings, 2);
+  assert.equal(out[1].kcal, 240);
+});
+
+test("warns when calories cannot match the macros", () => {
+  assert.match(warningFor({ kcal: 900, protein_g: 5, carbs_g: 10, fat_g: 2, source: "label" }), /don't match/);
+  assert.equal(warningFor({ kcal: 210, protein_g: 20, carbs_g: 22, fat_g: 7, source: "label" }), "");
+  assert.equal(warningFor({ kcal: 900, protein_g: 5, carbs_g: 10, fat_g: 2, source: "library" }), "");
+  assert.equal(warningFor({ kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, source: "estimate" }), "");
+  const [i] = cleanItems({ items: [{ name: "Misread", kcal: 900, protein_g: 5, carbs_g: 10, fat_g: 2, source: "label" }] }, library);
+  assert.match(i.warning, /Double-check/);
+});
+
+test("the model is shown what you mention, even if you rarely eat it", () => {
+  const foods = [...Array.from({ length: 60 }, (_, n) => food(n + 1, `Staple ${n}`, { use_count: 100 - n, last_used: "2026-12-17T00:00:00Z" })), food(500, "Kimchi stew", { use_count: 0 })];
+  const ctx = libraryContext(foods, "had some kimchi last night");
+  assert.ok(ctx.some((f) => f.id === 500), "mentioned food is included");
+  assert.ok(ctx.length <= 70);
+  assert.ok(ctx.some((f) => f.name === "Staple 0"), "top staples are included");
+});
+
+test("the prompt lists your foods and carries the user's text as data", () => {
+  const text = buildUserText("had protein oats", [food(7, "Protein oats")], [], null, 0);
+  assert.match(text, /DESCRIPTION: had protein oats/);
+  assert.match(text, /id=7 \| Protein oats \| 1 bowl \| 380 kcal P32 C48 F8/);
+  assert.match(buildUserText("", [], [], null, 2), /DESCRIPTION: \(none, see the photos\)/);
+  assert.match(buildUserText("toast was 2 slices", [], [], [{ name: "Toast" } as ParsedItem], 0), /PREVIOUS ITEMS:[\s\S]*INSTRUCTION: toast was 2 slices/);
+});
+
+test("photo uploads must be small real images", () => {
+  const ok = "data:image/jpeg;base64," + Buffer.from("fake-jpeg-bytes").toString("base64");
+  assert.equal(decodeDataUrl(ok).contentType, "image/jpeg");
+  assert.equal(decodeDataUrl(ok).bytes.length, 15);
+  for (const bad of ["data:image/svg+xml;base64,PHN2Zz4=", "data:text/html;base64,PGI+", "https://example.com/x.jpg", 42, "data:image/jpeg;base64,@@@"]) {
+    assert.throws(() => decodeDataUrl(bad), HttpError, String(bad));
+  }
+  const big = "data:image/jpeg;base64," + Buffer.alloc(1_600_000).toString("base64");
+  assert.throws(() => decodeDataUrl(big), (e: unknown) => e instanceof HttpError && e.status === 413);
+});

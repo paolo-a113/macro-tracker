@@ -51,7 +51,7 @@ ok(!MEAL_WORDS.test(await page.locator("body").innerText()), "no meal slots on t
 await shot("01-empty");
 
 // --- one Add button, no meal choice
-await page.getByRole("button", { name: "+ Add food" }).click();
+await page.getByRole("button", { name: "Search my foods or enter manually" }).click();
 await dialog().waitFor();
 await dialog().getByText(/library is empty/).waitFor({ timeout: 3000 }).then(() => ok(true, "empty library explains what to do"), () => ok(false, "empty library explains what to do"));
 ok(!MEAL_WORDS.test(await dialog().innerText()), "no meal choice in the add sheet");
@@ -105,7 +105,7 @@ ok(await entry("Chicken rice bowl").getByText("post-workout").isVisible(), "fixi
 // --- log on a PAST day
 await setDate(PAST);
 ok((await kcalEaten()) === "0", "can open a day 46 days ago");
-await page.getByRole("button", { name: "+ Add food" }).click();
+await page.getByRole("button", { name: "Search my foods or enter manually" }).click();
 await dialog().locator("ul.list li").first().waitFor();
 ok((await dialog().locator("ul.list li .name").allInnerTexts()).length === 2, "empty search lists your foods, no database noise");
 await dialog().getByPlaceholder("Search your foods").fill("oat");

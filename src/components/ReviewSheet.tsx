@@ -1,0 +1,169 @@
+import { useState } from "react";
+import { api } from "../api.ts";
+import { fmt } from "../format.ts";
+import type { ParsedItem, ParseResult, Source } from "../types.ts";
+import { FoodForm, parseFood, toValues } from "./FoodForm.tsx";
+import type { FoodValues } from "./FoodForm.tsx";
+import { Sheet } from "./Sheet.tsx";
+
+const BADGES: Record<Source, string> = {
+  library: "✅ My foods",
+  label: "✅ Label",
+  barcode: "🏷️ Database",
+  estimate: "🤖 Estimate",
+  manual: "✏️ Edited",
+};
+
+function Row(props: { item: ParsedItem; onChange: (i: ParsedItem) => void; onRemove: () => void }) {
+  const { item: it } = props;
+  const [open, setOpen] = useState(false);
+  const [values, setValues] = useState<FoodValues>(toValues({ ...it, name: it.name }));
+  const [error, setError] = useState("");
+  const bump = (d: number) => props.onChange({ ...it, servings: Math.max(0.25, Math.round((it.servings + d) * 100) / 100) });
+
+  function done() {
+    const parsed = parseFood(values);
+    if (typeof parsed === "string") return setError(parsed);
+    props.onChange({ ...it, name: parsed.name, brand: parsed.brand ?? "", serving: parsed.serving ?? "", kcal: parsed.kcal, protein_g: parsed.protein_g, carbs_g: parsed.carbs_g, fat_g: parsed.fat_g, source: "manual", warning: "" });
+    setOpen(false);
+    setError("");
+  }
+
+  return (
+    <li className="ritem">
+      <div className="rtop">
+        <button className="row-main" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <span className="name">
+            {it.name}
+            {it.brand && <span className="muted"> · {it.brand}</span>}
+          </span>
+          <span className="sub">
+            {it.serving || "serving"} · P {fmt(it.protein_g * it.servings)} C {fmt(it.carbs_g * it.servings)} F {fmt(it.fat_g * it.servings)}
+          </span>
+          <span className={`badge ${it.source}`}>{BADGES[it.source]}</span>
+        </button>
+        <div className="qty">
+          <button aria-label={`Less ${it.name}`} onClick={() => bump(-0.5)}>
+            −
+          </button>
+          <span>{fmt(it.servings, 2)}×</span>
+          <button aria-label={`More ${it.name}`} onClick={() => bump(0.5)}>
+            +
+          </button>
+        </div>
+        <span className="kcal">{fmt(it.kcal * it.servings)}</span>
+        <button className="x" aria-label={`Remove ${it.name}`} onClick={props.onRemove}>
+          ✕
+        </button>
+      </div>
+      {it.assumptions && <div className="assume">{it.assumptions}</div>}
+      {it.warning && <div className="warn">⚠ {it.warning}</div>}
+      {open && (
+        <div className="form redit">
+          <FoodForm values={values} onChange={setValues} />
+          {error && <p className="error">{error}</p>}
+          <button className="secondary" onClick={done}>
+            Done editing
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function ReviewSheet(props: { date: string; initial: ParseResult; onClose: () => void; onLogged: () => void }) {
+  const [items, setItems] = useState<ParsedItem[]>(props.initial.items);
+  const [message, setMessage] = useState(props.initial.message);
+  const [photoIds] = useState(props.initial.photo_ids);
+  const [fix, setFix] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const total = items.reduce(
+    (t, i) => ({ kcal: t.kcal + i.kcal * i.servings, p: t.p + i.protein_g * i.servings, c: t.c + i.carbs_g * i.servings, f: t.f + i.fat_g * i.servings }),
+    { kcal: 0, p: 0, c: 0, f: 0 },
+  );
+
+  async function refine() {
+    if (!fix.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api.parse({ text: fix.trim(), previous: items });
+      setItems(r.items);
+      setMessage(r.message);
+      setFix("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function add() {
+    setBusy(true);
+    setError("");
+    try {
+      await api.log({ date: props.date, items, note: note.trim(), photo_id: photoIds[0] });
+      props.onLogged();
+      props.onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet title="Check and add" onClose={props.onClose}>
+      {photoIds.length > 0 && (
+        <div className="thumbs">
+          {photoIds.map((id) => (
+            <img key={id} className="rphoto" src={`/api/photos/${id}`} alt="" onError={(e) => (e.currentTarget.style.display = "none")} />
+          ))}
+        </div>
+      )}
+      {message && <p className="msg">{message}</p>}
+      {items.length === 0 ? (
+        <p className="muted pad">Nothing to add yet.</p>
+      ) : (
+        <ul className="rlist">
+          {items.map((it, idx) => (
+            <Row key={`${idx}-${it.name}`} item={it} onChange={(n) => setItems(items.map((x, j) => (j === idx ? n : x)))} onRemove={() => setItems(items.filter((_, j) => j !== idx))} />
+          ))}
+        </ul>
+      )}
+
+      <div className="total">
+        <span>Total</span>
+        <span>
+          <b>{fmt(total.kcal)} kcal</b> <span className="muted">· P {fmt(total.p)} C {fmt(total.c)} F {fmt(total.f)}</span>
+        </span>
+      </div>
+
+      <div className="fixrow">
+        <input
+          value={fix}
+          onChange={(e) => setFix(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && void refine()}
+          placeholder="Fix by typing: “toast was 2 slices”, “no butter”"
+          aria-label="Fix by typing"
+          maxLength={500}
+        />
+        <button className="secondary" disabled={!fix.trim() || busy} onClick={() => void refine()}>
+          Update
+        </button>
+      </div>
+      <div className="form">
+        <label>
+          Note (optional)
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="pre-workout, shared, anything…" maxLength={200} />
+        </label>
+        {error && <p className="error">{error}</p>}
+        <button className="primary" disabled={busy || items.length === 0} onClick={() => void add()}>
+          {busy ? "Working…" : `Add to ${props.date}`}
+        </button>
+      </div>
+    </Sheet>
+  );
+}

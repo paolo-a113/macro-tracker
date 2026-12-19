@@ -13,20 +13,52 @@ fix past days, kept getting macros wrong, and searched a giant database instead 
 - **Targets by date.** A new target applies from a chosen day onward; earlier days keep theirs.
 - **Export.** Daily totals as CSV in the shape the fitness dashboard imports (Settings → Export).
 
-Not built yet: photo logging (nutrition label, barcode, package, plated meal), pasting text from an assistant, and a direct
-feed into the fitness dashboard.
+## Log by describing or photographing
+
+One bar at the top of the day: type what you ate, add photos, or both, then tap send. You get a short list to check, never a form.
+
+- **Describe it:** "2 eggs scrambled, sourdough toast with butter, oat milk latte". Pasting text from an assistant works too.
+- **Plate photo:** each food is listed with the portion the AI assumed ("~150 g rice"), so an estimate can be judged at a glance.
+- **Nutrition label photo:** read as exact numbers per serving. If the calories can't match the macros, the row gets a ⚠.
+- **Barcode photo:** decoded on the phone, then looked up in your own foods, then Open Food Facts. **No AI call, so it's free.**
+  The product is saved with its barcode, so scanning it again is instant.
+- **Fix by typing** ("toast was 2 slices", "no butter"), or tap − / + or the row to edit numbers. Rows show where their numbers came from:
+  ✅ your foods or a label, 🏷️ the food database, 🤖 an AI estimate, ✏️ edited by you.
+- **Your foods win.** If you mention something already in My foods, its exact saved numbers are used, not a guess. Items with an
+  exact source keep their numbers through corrections; only the amount can change.
+- Everything you log is saved to My foods, so it is one tap next time.
+- Photos are shrunk on the phone, stored in the database, shown as a thumbnail on the entry, and **deleted after 30 days**
+  (nightly job, and on each new scan). The entry stays; only the photo goes.
+
+### AI setup
+
+The app works without AI (search, manual entry, barcodes). To turn on describing and photographing, set a pay-as-you-go key:
+
+```
+npx wrangler secret put LLM_API_KEY
+```
+
+It talks to any OpenAI-compatible chat endpoint with vision. Defaults are LLM Gateway and `gpt-4o-mini`
+(`LLM_BASE_URL`, `LLM_MODEL` in `wrangler.jsonc`). A DevPass key can't be used: its terms forbid powering an app.
+
+**There is no sign-in**, so a hard cap protects the bill: at most `AI_DAILY_CAP` AI calls per UTC day (default 60) across the whole
+app. Barcode-only logs don't count. Anyone with the URL can still read and edit the log; the cap only limits spending.
+
+Not built yet: a direct feed into the fitness dashboard (CSV export only for now), searching Open Food Facts by name, and amounts in
+grams or cups (you log servings).
 
 ## Run locally
 
 ```
 npm install
 npm run db:migrate:local   # once: creates the local D1 tables in .wrangler/state
-cp .dev.vars.example .dev.vars   # DEV_AUTH_BYPASS=1 skips the passcode on localhost only
+cp .dev.vars.example .dev.vars   # points the app at the fake AI + food database the tests use
 npm run dev                # http://localhost:5173
 ```
 
-Checks: `npm run build` (typecheck + build), `npm test` (unit tests), and `npm run test:e2e` (drives the real UI in Chrome
-at iPhone size; needs the dev server running on an **empty** local database, and refuses non-localhost URLs).
+Checks: `npm run build` (typecheck + build), `npm test` (unit tests), and `npm run test:e2e` (drives the real UI in Chrome at
+iPhone size against a fake AI and fake Open Food Facts in `e2e/mock-ai.mjs`, so it costs nothing; needs the dev server running on
+an **empty** local database with `.dev.vars` copied from the example, and refuses non-localhost URLs).
 
 ## Deploy (Cloudflare Workers + D1)
 
@@ -35,19 +67,18 @@ Live at https://macro-tracker.table-share.workers.dev (Worker `macro-tracker`, D
 ```
 npx wrangler d1 create macro-tracker        # once; put the printed id in wrangler.jsonc
 npm run db:migrate:remote                   # after adding anything to migrations/
-npx wrangler secret put PASSCODE            # the sign-in passcode
+npx wrangler secret put LLM_API_KEY         # optional: turns on describe/photo logging
 npm run deploy
 ```
 
-Sign-in is one passcode (a Worker secret). Sessions last 90 days and are stored hashed. Ten wrong guesses from one IP
-locks that IP out for 15 minutes. If `PASSCODE` is not set, nobody can sign in. To change it, run `wrangler secret put PASSCODE`
-again (existing sessions stay valid until they expire or you sign out).
+There is no sign-in; see "AI setup" above for the spending cap. A nightly job (`triggers.crons`) deletes photos older than 30 days.
 
 On iPhone: open the site in Safari → Share → Add to Home Screen.
 
 ## Layout
 
-- `server/` Worker API (`index.ts` routes, `db.ts` D1 queries, `rank.ts` search ranking, `auth.ts` passcode sessions)
-- `src/` React UI (`components/LogPage.tsx` is the day view)
+- `server/` Worker API (`index.ts` routes, `db.ts` D1 queries, `rank.ts` search ranking, `ai.ts` describe/photo parsing and its checks,
+  `off.ts` Open Food Facts, `photos.ts` photo storage and the 30-day purge)
+- `src/` React UI (`components/LogPage.tsx` is the day view; `LogBar.tsx` + `ReviewSheet.tsx` are the describe/photo flow; `image.ts` resizes photos and reads barcodes)
 - `migrations/` D1 schema. Add a new numbered file for any schema change; never edit an applied one.
-- `tests/` unit tests, `e2e/` browser test, `scripts/make-icons.mjs` regenerates the app icons
+- `tests/` unit tests, `e2e/` browser tests and the fake AI, `scripts/make-icons.mjs` regenerates the app icons

@@ -1,13 +1,17 @@
-import { isAuthed, login, logout } from "./auth.ts";
 import * as store from "./db.ts";
 import type { Env } from "./env.ts";
-import { HttpError, body, date, ids, json, macros, num, str } from "./http.ts";
-import type { Macros, NewFood } from "../src/types.ts";
+import { aiStatus, parseFood } from "./ai.ts";
+import { HttpError, body, bodyLimited, date, ids, json, macros, num, str } from "./http.ts";
+import { isBarcode } from "./off.ts";
+import { photoResponse, purgeOldPhotos } from "./photos.ts";
+import type { Food, Macros, NewFood, ParsedItem, Source } from "../src/types.ts";
 
 export type { Env };
 
 const MAX_RANGE_DAYS = 400;
 const NOTE_MAX = 200;
+const MAX_PARSE_BYTES = 8_000_000;
+const SOURCES: readonly Source[] = ["library", "label", "barcode", "estimate", "manual"];
 
 function range(url: URL) {
   const from = date(url.searchParams.get("from"), "from");
@@ -26,6 +30,73 @@ function foodFields(raw: any, partial: boolean): Partial<NewFood> {
   return out;
 }
 
+/** Items come back from the phone after the user edited them, so they get the same checks as any input. */
+function cleanClientItem(raw: any): ParsedItem {
+  const foodId = Number(raw?.food_id);
+  return {
+    ...(macros(raw, false) as Macros),
+    name: str(raw?.name, "name", { required: true, max: 120 }),
+    brand: str(raw?.brand, "brand", { max: 60 }),
+    serving: str(raw?.serving, "serving", { max: 100 }),
+    servings: num(raw?.servings ?? 1, "servings", { min: 0.01, max: 1000 }),
+    source: SOURCES.includes(raw?.source) ? raw.source : "manual",
+    food_id: Number.isInteger(foodId) && foodId > 0 ? foodId : null,
+    barcode: typeof raw?.barcode === "string" && isBarcode(raw.barcode) ? raw.barcode : null,
+    assumptions: str(raw?.assumptions, "assumptions", { max: 200 }),
+    warning: "",
+  };
+}
+
+function cleanItemList(raw: unknown, label: string): ParsedItem[] {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 20) throw new HttpError(400, `${label} must list 1 to 20 items`);
+  return raw.map(cleanClientItem);
+}
+
+const sameFood = (f: Food, i: ParsedItem) =>
+  f.name === i.name && f.brand === i.brand && f.serving === i.serving && f.kcal === i.kcal && f.protein_g === i.protein_g && f.carbs_g === i.carbs_g && f.fat_g === i.fat_g;
+
+async function logItems(db: D1Database, raw: any) {
+  const entryDate = date(raw.date);
+  const note = str(raw.note, "note", { max: NOTE_MAX });
+  const photoId = typeof raw.photo_id === "string" && /^[0-9a-f-]{36}$/.test(raw.photo_id) ? raw.photo_id : null;
+  const items = cleanItemList(raw.items, "items");
+
+  const entries = [];
+  for (const item of items) {
+    let food: Food | null = null;
+    if (item.food_id) {
+      // A library item the user did not touch stays linked to the same food; an edited one becomes its own food.
+      try {
+        const existing = await store.getFood(db, item.food_id);
+        if (sameFood(existing, item)) food = existing;
+      } catch {
+        // The food was archived or removed since; fall through and save it again.
+      }
+    }
+    food ??= await store.createFood(
+      db,
+      { name: item.name, brand: item.brand, serving: item.serving, kcal: item.kcal, protein_g: item.protein_g, carbs_g: item.carbs_g, fat_g: item.fat_g, barcode: item.barcode },
+      item.source === "library" ? "manual" : item.source,
+    );
+    entries.push(
+      await store.addEntry(db, {
+        date: entryDate,
+        food_id: food.id,
+        name: item.brand ? `${item.name} (${item.brand})` : item.name,
+        serving: item.serving,
+        servings: item.servings,
+        note,
+        photo_id: photoId,
+        kcal: item.kcal,
+        protein_g: item.protein_g,
+        carbs_g: item.carbs_g,
+        fat_g: item.fat_g,
+      }),
+    );
+  }
+  return entries;
+}
+
 async function createEntry(db: D1Database, raw: any) {
   const entryDate = date(raw.date);
   const note = str(raw.note, "note", { max: NOTE_MAX });
@@ -40,6 +111,7 @@ async function createEntry(db: D1Database, raw: any) {
       serving: food.serving,
       servings,
       note,
+      photo_id: null,
       kcal: food.kcal,
       protein_g: food.protein_g,
       carbs_g: food.carbs_g,
@@ -56,6 +128,7 @@ async function createEntry(db: D1Database, raw: any) {
     serving: f.serving ?? "",
     servings,
     note,
+    photo_id: null,
     kcal: f.kcal,
     protein_g: f.protein_g,
     carbs_g: f.carbs_g,
@@ -68,13 +141,25 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname;
   const db = env.DB;
 
-  if (method === "POST" && path === "/api/login") return login(req, env);
-  if (method === "POST" && path === "/api/logout") return logout(req, env);
-  if (method === "GET" && path === "/api/session") return json(200, { authed: await isAuthed(req, env) });
-
-  if (!(await isAuthed(req, env))) return json(401, { error: "Sign in required" });
-
   let m: RegExpMatchArray | null;
+
+  if (method === "GET" && path === "/api/config") return json(200, await aiStatus(env, db));
+
+  if (method === "GET" && (m = path.match(/^\/api\/photos\/([0-9a-f-]{36})$/))) return photoResponse(db, m[1]);
+
+  if (method === "POST" && path === "/api/parse") {
+    const b = await bodyLimited(req, MAX_PARSE_BYTES);
+    const images: unknown[] = Array.isArray(b.images) ? b.images : [];
+    if (images.some((i) => typeof i !== "string")) throw new HttpError(400, "images must be a list of photos");
+    const barcodes = (Array.isArray(b.barcodes) ? b.barcodes : [])
+      .map((x: any) => ({ code: String(x?.code ?? ""), image: Number(x?.image) }))
+      .filter((x: { code: string; image: number }) => Number.isInteger(x.image) && x.image >= 0 && x.image < images.length);
+    const previous = b.previous === undefined || b.previous === null ? null : cleanItemList(b.previous, "previous");
+    await purgeOldPhotos(db);
+    return json(200, await parseFood(env, db, { text: typeof b.text === "string" ? b.text : "", images: images as string[], barcodes, previous }));
+  }
+
+  if (method === "POST" && path === "/api/log") return json(201, { entries: await logItems(db, await body(req)) });
 
   if (method === "GET" && (m = path.match(/^\/api\/day\/([^/]+)$/))) return json(200, await store.getDay(db, date(m[1])));
   if (method === "GET" && path === "/api/days") {
@@ -156,6 +241,9 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
 }
 
 export default {
+  async scheduled(_event, env) {
+    await purgeOldPhotos(env.DB);
+  },
   async fetch(req, env) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith("/api/")) return json(404, { error: "Not found" });

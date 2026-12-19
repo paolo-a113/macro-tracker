@@ -11,7 +11,7 @@ const FIELDS = [
   ["fat_g", "Fat (g)"],
 ] as const;
 
-export function SettingsPage(props: { onSignOut: () => void }) {
+export function SettingsPage() {
   const [values, setValues] = useState<Record<string, string>>({ kcal: "", protein_g: "", carbs_g: "", fat_g: "" });
   const [from, setFrom] = useState(todayStr());
   const [history, setHistory] = useState<(Macros & { effective_from: string })[]>([]);
@@ -94,11 +94,6 @@ export function SettingsPage(props: { onSignOut: () => void }) {
         </a>
       </div>
 
-      <div className="card">
-        <button className="danger" onClick={props.onSignOut}>
-          Sign out
-        </button>
-      </div>
     </div>
   );
 }

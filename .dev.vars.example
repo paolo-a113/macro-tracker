@@ -1,6 +1,9 @@
-# Copy to .dev.vars (gitignored). In production these are Worker secrets:
-#   npx wrangler secret put PASSCODE
-PASSCODE=change-me-to-something-long
-
-# Skips the passcode screen. Only honored for localhost/127.0.0.1 requests.
-DEV_AUTH_BYPASS=1
+# Copy to .dev.vars (gitignored). Real values are Worker secrets in production:
+#   npx wrangler secret put LLM_API_KEY      (a pay-as-you-go key; a DevPass key is NOT allowed to power an app)
+#
+# For local development and the browser tests, point the app at the fake AI + food database in e2e/mock-ai.mjs:
+LLM_API_KEY=test-key
+LLM_BASE_URL=http://localhost:5290/v1
+OFF_BASE_URL=http://localhost:5290
+# Optional: lower the daily AI cap to try the limit.
+# AI_DAILY_CAP=3

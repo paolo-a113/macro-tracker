@@ -1,11 +1,7 @@
-import type { DayData, DaySummary, Entry, Food, Macros, NewFood } from "./types.ts";
+import type { DayData, DaySummary, Entry, Food, Macros, NewFood, ParsedItem, ParseResult } from "./types.ts";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
-  if (res.status === 401 && path !== "/api/login") {
-    window.dispatchEvent(new Event("signed-out"));
-    throw new Error("Sign in required");
-  }
   const json = (await res.json().catch(() => ({}))) as any;
   if (!res.ok) throw new Error(json.error ?? res.statusText);
   return json as T;
@@ -26,10 +22,17 @@ export interface EntryInput {
   save?: boolean;
 }
 
+export interface ParseRequest {
+  text?: string;
+  images?: string[];
+  barcodes?: { code: string; image: number }[];
+  previous?: ParsedItem[];
+}
+
 export const api = {
-  session: () => request<{ authed: boolean }>("/api/session"),
-  login: (passcode: string) => request("/api/login", send("POST", { passcode })),
-  logout: () => request("/api/logout", send("POST")),
+  config: () => request<{ ai: boolean; remaining: number }>("/api/config"),
+  parse: (r: ParseRequest) => request<ParseResult>("/api/parse", send("POST", r)),
+  log: (b: { date: string; items: ParsedItem[]; note?: string; photo_id?: string }) => request<{ entries: Entry[] }>("/api/log", send("POST", b)),
 
   day: (date: string) => request<DayData>(`/api/day/${date}`),
   days: (from: string, to: string) => request<DaySummary[]>(`/api/days?from=${from}&to=${to}`),

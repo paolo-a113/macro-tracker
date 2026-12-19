@@ -1,6 +1,6 @@
 # Macro Tracker
 
-Personal calorie/macro tracker, a phone-first PWA. Standalone project: it must not read or write the separate
+Personal calorie/macro tracker, a phone-first PWA. Logging is "type it or photograph it, glance, tap Add" (AI), with barcodes and manual entry as exact fallbacks. Standalone project: it must not read or write the separate
 `~/fitness-dashboard` app. The only planned link is exporting daily totals as CSV (already in Settings).
 See `README.md` for the feature list and commands.
 
@@ -10,14 +10,18 @@ Cloudflare Worker + D1, React + Vite, built with `@cloudflare/vite-plugin` 1.x. 
 
 ## Before every commit
 1. `npm run build` (typecheck + build) and `npm test` must pass.
-2. For UI or API changes, also run `npm run test:e2e` against a fresh local database (see README).
+2. For UI or API changes, also run `npm run test:e2e` against a fresh local database with `.dev.vars` from the example (see README).
 3. Commit with a short imperative subject and a body explaining why. Check `git status` first; stage by name if anything unexpected shows up.
 
 ## Never commit
-`.dev.vars`, `.wrangler/`, `dist/`, `.cloudflare/`, any export of food-log data, API keys, the PASSCODE.
+`.dev.vars`, `.wrangler/`, `dist/`, `.cloudflare/`, any export of food-log data, API keys (the real LLM key lives only in `wrangler secret`).
+Never use the DevPass key (`~/.devpass_env`) for this app: its terms forbid powering an application.
 
 ## Rules for the code
-- All `/api/*` routes except login/logout/session require a session; new routes get that automatically in `handle()`. Keep it that way.
+- There is no sign-in (a deliberate choice). Anything that spends money must go through the daily cap (`takeAiSlot` in `server/ai.ts`);
+  never add an AI call that skips it. Barcode-only paths must stay free of AI calls.
+- Treat everything the model returns as untrusted: it goes through `cleanItems` (validates, clamps, downgrades fake sources, and replaces
+  library/barcode numbers with the stored ones). Never show or save model output that skipped it.
 - Entries store per-serving macros copied from the food at log time. Never make an entry read live food macros.
 - Days are deliberately freeform: no meal slots and no times. Order is by entry id; the only label is the optional free-text `note`.
   Do not reintroduce fixed categories.
@@ -26,5 +30,5 @@ Cloudflare Worker + D1, React + Vite, built with `@cloudflare/vite-plugin` 1.x. 
 - Validate every input with the helpers in `server/http.ts` and return 4xx, never 500, for bad input.
 
 ## Roadmap (not built)
-Photo logging in this order: nutrition label (exact numbers) → barcode (Open Food Facts / USDA) → package front → plated meal.
-Needs a pay-as-you-go LLM key stored as a Worker secret; a DevPass key is not allowed to power an app.
+Searching Open Food Facts / USDA by name, grams/cups amounts, and a feed into the fitness dashboard.
+Real-model quality (label reading, plate estimates, prompt tuning) has only been tested against a fake AI; tune it once a real key is set.

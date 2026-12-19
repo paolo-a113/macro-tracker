@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { addDays, dayOfMonth, label, todayStr, weekDates, weekdayLetter } from "../dates.ts";
 import { entryMacros, fmt, sum } from "../format.ts";
-import type { DayData, DaySummary, Entry, Macros } from "../types.ts";
+import type { DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
 import { AddFood } from "./AddFood.tsx";
 import { DatesDialog } from "./DatesDialog.tsx";
 import { EntrySheet } from "./EntrySheet.tsx";
+import { LogBar } from "./LogBar.tsx";
+import { ReviewSheet } from "./ReviewSheet.tsx";
 
 function Bar(props: { label: string; value: number; target?: number; unit: string; className?: string }) {
   const pct = props.target ? Math.min(100, (props.value / props.target) * 100) : 0;
@@ -64,6 +66,7 @@ export function LogPage(props: { date: string; setDate: (d: string) => void; onS
   const [week, setWeek] = useState<Map<string, DaySummary>>(new Map());
   const [version, setVersion] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [review, setReview] = useState<ParseResult | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -187,9 +190,7 @@ export function LogPage(props: { date: string; setDate: (d: string) => void; onS
       {error && <p className="error">{error}</p>}
       {day && <Totals totals={day.totals} targets={day.targets} onSettings={props.onSettings} />}
 
-      <button className="primary add-main" onClick={() => setAdding(true)}>
-        + Add food
-      </button>
+      <LogBar onResult={setReview} onManual={() => setAdding(true)} />
 
       <div className="list-head">
         <h3>{entries.length === 0 ? "Nothing logged yet" : `Logged · ${entries.length}`}</h3>
@@ -220,6 +221,7 @@ export function LogPage(props: { date: string; setDate: (d: string) => void; onS
           return (
             <li key={e.id}>
               {selecting && <input type="checkbox" checked={selected.has(e.id)} onChange={() => toggle(e.id)} aria-label={`Select ${e.name}`} />}
+              {e.photo_id && <img className="thumb" src={`/api/photos/${e.photo_id}`} alt="" loading="lazy" onError={(ev) => (ev.currentTarget.style.display = "none")} />}
               <button className="row-main" onClick={() => (selecting ? toggle(e.id) : setEditing(e))}>
                 <span className="name">{e.name}</span>
                 <span className="sub">
@@ -249,6 +251,7 @@ export function LogPage(props: { date: string; setDate: (d: string) => void; onS
       )}
 
       {toast && <div className="toast">{toast}</div>}
+      {review && <ReviewSheet date={date} initial={review} onClose={() => setReview(null)} onLogged={reload} />}
       {adding && <AddFood date={date} onClose={() => setAdding(false)} onChanged={reload} />}
       {editing && <EntrySheet key={editing.id} entry={editing} onClose={() => setEditing(null)} onChanged={reload} />}
       {dialog && (

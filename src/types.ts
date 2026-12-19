@@ -26,6 +26,8 @@ export interface Entry extends Macros {
   servings: number;
   /** Free text, never required: "pre-workout", "shared", anything. */
   note: string;
+  /** A photo taken while logging; deleted after 30 days, so it may be gone. */
+  photo_id: string | null;
 }
 
 export interface DayData {
@@ -49,3 +51,27 @@ export interface NewFood extends Macros {
 export const EMPTY_MACROS: Macros = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
 
 export const MACRO_FIELDS = ["kcal", "protein_g", "carbs_g", "fat_g"] as const;
+
+/** Where a logged item's numbers came from. */
+export type Source = "library" | "label" | "barcode" | "estimate" | "manual";
+
+/** One proposed item in the review step, before anything is logged. Macros are per serving. */
+export interface ParsedItem extends Macros {
+  name: string;
+  brand: string;
+  serving: string;
+  servings: number;
+  source: Source;
+  food_id: number | null;
+  barcode: string | null;
+  /** What the AI assumed ("~150 g cooked rice"), so an estimate can be judged at a glance. */
+  assumptions: string;
+  /** Set when the numbers look inconsistent. */
+  warning: string;
+}
+
+export interface ParseResult {
+  items: ParsedItem[];
+  message: string;
+  photo_ids: string[];
+}
