@@ -1,9 +1,8 @@
 import { Search } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { fmt } from "../format.ts";
-import { soft, spring } from "../motion.tsx";
 import type { Food } from "../types.ts";
 import { FoodForm, parseFood, toValues } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
@@ -78,7 +77,7 @@ export function FoodsPage() {
   }, [q, version]);
 
   return (
-    <motion.div className="stack narrow" {...soft} transition={spring}>
+    <div className="stack narrow rise">
       <h1 className="title">My foods</h1>
       <div className="search-wrap">
         <Search />
@@ -103,6 +102,6 @@ export function FoodsPage() {
         ))}
       </ul>}
       <AnimatePresence>{editing && <EditFood key={editing.id} food={editing} onClose={() => setEditing(null)} onChanged={reload} />}</AnimatePresence>
-    </motion.div>
+    </div>
   );
 }

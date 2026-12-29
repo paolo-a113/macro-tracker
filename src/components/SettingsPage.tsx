@@ -1,10 +1,8 @@
 import { Download } from "lucide-react";
-import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { addDays, todayStr } from "../dates.ts";
 import { fmt } from "../format.ts";
-import { soft, spring } from "../motion.tsx";
 import type { Macros } from "../types.ts";
 
 const FIELDS = [
@@ -48,7 +46,7 @@ export function SettingsPage() {
   }
 
   return (
-    <motion.div className="stack narrow" {...soft} transition={spring}>
+    <div className="stack narrow rise">
       <h1 className="title">Settings</h1>
       <div className="card form">
         <h3>Daily targets</h3>
@@ -96,6 +94,6 @@ export function SettingsPage() {
           <Download /> Download CSV
         </a>
       </div>
-    </motion.div>
+    </div>
   );
 }

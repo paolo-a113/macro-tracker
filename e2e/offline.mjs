@@ -23,7 +23,7 @@ try {
   ok(await page.getByText(/You're offline/).first().isVisible(), "and says plainly that it is offline");
 const loaded = () => page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family).join());
   await page.waitForTimeout(800);
-  ok(/Fraunces/.test(await loaded()) && /Nunito/.test(await loaded()), "with its own fonts", await loaded());
+  ok(/Instrument Serif/.test(await loaded()) && /Nunito/.test(await loaded()), "with its own fonts", await loaded());
   await ctx.setOffline(false);
   await page.reload();
   await page.locator(".ring").waitFor({ timeout: 8000 });

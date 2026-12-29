@@ -10,7 +10,7 @@ const page = await browser.newPage();
 
 async function render(file, width, height, html) {
   await page.setViewportSize({ width, height });
-  await page.setContent(`<style>*{margin:0}body{width:${width}px;height:${height}px;background:#FBF6EF;overflow:hidden}svg{display:block}</style>${html}`);
+  await page.setContent(`<style>*{margin:0}body{width:${width}px;height:${height}px;background:#150C1E;overflow:hidden}svg{display:block}</style>${html}`);
   await page.screenshot({ path: `public/${file}` });
   console.log("wrote public/" + file);
 }

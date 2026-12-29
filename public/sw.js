@@ -14,7 +14,7 @@ async function precache(res) {
   for (const css of wanted.filter((u) => u.endsWith(".css"))) {
     const text = await (await fetch(css)).text();
     // Only the basic Latin fonts; the browser fetches (and caches) other alphabets if a food name needs them.
-    wanted.push(...assetsIn(text).filter((u) => /-latin-(?!ext)/.test(u)));
+    wanted.push(...assetsIn(text).filter((u) => /-latin-(?!ext).*woff2$/.test(u)));
   }
   await cache.addAll([...EXTRAS, ...wanted]);
   await cache.put("/", res);

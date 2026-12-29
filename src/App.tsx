@@ -89,7 +89,7 @@ export function App() {
             <div className="cols">
               <LogPage date={date} setDate={setDate} version={version} reload={reload} say={say} onSettings={() => go("settings")} />
               {desktop && (
-                <aside className="aside stack">
+                <aside className="aside stack rise">
                   <QuickFoods date={date} version={version} reload={reload} say={say} />
                   <WeekCard date={date} version={version} />
                 </aside>

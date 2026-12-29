@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { addMonths, dayOfMonth, label, monthGrid, monthTitle, todayStr, weekDates, weekdayLetter } from "../dates.ts";
 import { fmt } from "../format.ts";
-import { spring } from "../motion.tsx";
+import { liquid } from "../motion.tsx";
 import type { DaySummary, Food } from "../types.ts";
 
 /** Daily totals for a range, keyed by date. Keeps the previous range on screen until the next one arrives. */
@@ -75,7 +75,7 @@ export function WeekCard(props: { date: string; version: number }) {
       <div className="bars" aria-hidden="true">
         {week.map((d) => (
           <div key={d} className={d === props.date ? "sel" : ""}>
-            <motion.span initial={false} animate={{ height: `${((days.get(d)?.kcal ?? 0) / max) * 100}%` }} transition={spring} />
+            <motion.span initial={false} animate={{ height: `${((days.get(d)?.kcal ?? 0) / max) * 100}%` }} transition={liquid} />
           </div>
         ))}
       </div>

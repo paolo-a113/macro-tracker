@@ -49,12 +49,15 @@ grams or cups (you log servings).
 
 ## Design
 
-A cozy, light look: cream background, lavender primary, plum text, sage/butter/blush accents, Fraunces headings and Nunito for
-everything else (both bundled). One column with a floating tab bar on phones; from 1100px wide it adds a month calendar on the left and
-"Your usuals" plus a week summary on the right, and photos can be dropped or pasted. Animations are one 400ms spring and switch off with
-the system's reduce-motion setting.
+A quiet night: near-black plum with violet and rose glows, frosted cards, thin white Instrument Serif headings and Nunito for everything
+else (both bundled). Behind the cards are hills, a few twinkling stars, mist and fireflies. Dark only. One column with a floating tab bar on
+phones; from 1100px wide it adds a month calendar on the left and "Your usuals" plus a week summary on the right, and photos can be dropped
+or pasted.
 
-It installs as an app (cream launch screens for iPhone) and opens offline; logging and reading your food still need a connection.
+Motion: macro tiles fill like liquid, logging food sends out a ripple, buttons squish and spring back, and a small flower grows once protein
+reaches its target. All of it switches off with the system's reduce-motion setting. `node e2e/demo.mjs` records a video of it.
+
+It installs as an app (dark launch screens for iPhone) and opens offline; logging and reading your food still need a connection.
 
 ## Run locally
 

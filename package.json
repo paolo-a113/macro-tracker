@@ -16,8 +16,8 @@
     "test:offline": "node e2e/offline.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/fraunces": "^6.0.2",
     "@fontsource-variable/nunito": "^6.0.1",
+    "@fontsource/instrument-serif": "^6.0.0",
     "lucide-react": "^1.96.0",
     "motion": "^15.0.3",
     "react": "^19.3.1",

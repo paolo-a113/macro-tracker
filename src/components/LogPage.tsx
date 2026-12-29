@@ -1,11 +1,12 @@
 import { ChevronLeft, ChevronRight, Copy, MoveRight, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api.ts";
 import { addDays, dayOfMonth, daySubtitle, dayTitle, label, todayStr, weekDates, weekdayLetter } from "../dates.ts";
 import { entryMacros, fmt } from "../format.ts";
-import { Num, soft, spring } from "../motion.tsx";
+import { Num, liquid, soft, spring } from "../motion.tsx";
+import { Bloom } from "./Bloom.tsx";
 import type { DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
 import { AddFood } from "./AddFood.tsx";
 import { DatesDialog } from "./DatesDialog.tsx";
@@ -15,27 +16,31 @@ import { ReviewSheet } from "./ReviewSheet.tsx";
 
 const RING = 2 * Math.PI * 64;
 
-function Ring(props: { value: number; target?: number }) {
+function Ring(props: { value: number; target?: number; glow: number }) {
   const { value, target } = props;
   const part = target ? Math.min(1, value / target) : 0;
+  // Where the arc last stood, so restarting it for the glow continues from there. Zero on first open: it draws itself.
+  const drawn = useRef(0);
   return (
     <div className="ring">
       <svg viewBox="0 0 144 144" aria-hidden="true">
         <circle className="bg" cx="72" cy="72" r="64" />
         <motion.circle
-          className={`fg ${target && value > target ? "over" : ""}`}
+          key={props.glow}
+          className={`fg ${target && value > target ? "over" : ""} ${props.glow ? "glow" : ""}`}
           cx="72"
           cy="72"
           r="64"
           strokeDasharray={RING}
-          initial={false}
+          initial={{ strokeDashoffset: RING * (1 - drawn.current) }}
           animate={{ strokeDashoffset: RING * (1 - part), opacity: part > 0 ? 1 : 0 }}
-          transition={spring}
+          onAnimationComplete={() => (drawn.current = part)}
+          transition={liquid}
         />
       </svg>
       <div className="ring-in">
         <div className="big">
-          <Num value={value} />
+          <Num value={value} from={0} />
         </div>
         <div className="muted">{target ? `of ${fmt(target)} kcal` : "kcal eaten"}</div>
       </div>
@@ -47,32 +52,43 @@ function Macro(props: { label: string; value: number; target?: number; kind: "p"
   const part = props.target ? Math.min(1, props.value / props.target) : 0;
   return (
     <div className={`macro ${props.kind}`}>
+      <motion.div className="liquid" initial={{ y: "90%" }} animate={{ y: part > 0 ? `${(part < 1 ? Math.max(0.12, 1 - part) : 0) * 77}%` : "90%" }} transition={liquid} aria-hidden="true">
+        <svg className="wave" viewBox="0 0 200 8" preserveAspectRatio="none">
+          <path d="M0 8V4Q12.5 0 25 4T50 4T75 4T100 4T125 4T150 4T175 4T200 4V8Z" />
+        </svg>
+      </motion.div>
+      <AnimatePresence>{props.kind === "p" && part >= 1 && <Bloom />}</AnimatePresence>
       <div className="lbl">{props.label}</div>
       <div className="val">
-        <Num value={props.value} />
+        <Num value={props.value} from={0} />
         <small>{props.target ? ` / ${fmt(props.target)}g` : "g"}</small>
       </div>
-      {props.target ? (
-        <div className="track">
-          <motion.div className="fill" initial={false} animate={{ width: `${part * 100}%` }} transition={spring} />
-        </div>
-      ) : null}
     </div>
   );
 }
 
-function Totals(props: { totals: Macros; targets: Macros | null; onSettings: () => void }) {
+function Totals(props: { date: string; totals: Macros; targets: Macros | null; onSettings: () => void }) {
   const { totals: t, targets: g } = props;
   // From the rounded figures on screen, so "eaten" and "left" always add up to the target.
   const left = g ? Math.round(g.kcal) - Math.round(t.kcal) : null;
+  // Counts the times food was added while looking at this day; each one sends out a ripple.
+  const [ripples, setRipples] = useState(0);
+  const before = useRef({ date: props.date, kcal: t.kcal });
+  useEffect(() => {
+    if (before.current.date === props.date && t.kcal > before.current.kcal) setRipples((n) => n + 1);
+    before.current = { date: props.date, kcal: t.kcal };
+  }, [props.date, t.kcal]);
   return (
     <section className="card" aria-label="Day totals">
+      <div className="clip" aria-hidden="true">
+        {ripples > 0 && <span key={ripples} className="splash" />}
+      </div>
       <div className="kcal-line">
-        <Ring value={t.kcal} target={g?.kcal} />
+        <Ring value={t.kcal} target={g?.kcal} glow={ripples} />
         {left !== null && (
           <div className={`left ${left < 0 ? "neg" : ""}`}>
             <div className="big">
-              <Num value={Math.abs(left)} />
+              <Num value={Math.abs(left)} from={Math.round(g!.kcal)} />
             </div>
             <div className="muted">{left < 0 ? "kcal over" : "kcal left"}</div>
           </div>
@@ -137,6 +153,11 @@ export function LogPage(props: {
     setSelected(new Set());
   }, [date]);
 
+  // Which way the day changed, so the list can arrive from that side.
+  const shown = useRef({ date: "", direction: 0 });
+  if (day && day.date !== shown.current.date) shown.current = { date: day.date, direction: shown.current.date ? (day.date > shown.current.date ? 1 : -1) : 0 };
+  const direction = shown.current.direction;
+
   const entries = day?.entries ?? [];
   const toggle = (id: number) =>
     setSelected((s) => {
@@ -188,7 +209,7 @@ export function LogPage(props: {
 
   const today = todayStr();
   return (
-    <motion.div className="stack" {...soft} transition={spring}>
+    <div className="stack rise">
       <header className="datebar">
         <label className="date-label">
           <span>{dayTitle(date)}</span>
@@ -218,6 +239,7 @@ export function LogPage(props: {
       <div className="week">
         {weekDates(date).map((d) => (
           <button key={d} className={`${d === date ? "sel" : ""} ${d === today ? "today" : ""}`} aria-label={`${label(d)}${week.has(d) ? ", logged" : ""}`} aria-pressed={d === date} onClick={() => setDate(d)}>
+            {d === date && <motion.span className="glide" layoutId="day" transition={spring} />}
             <span className="wd">{weekdayLetter(d)}</span>
             <span className="dn">{dayOfMonth(d)}</span>
             <span className={`dot ${week.has(d) ? "on" : ""}`} />
@@ -231,12 +253,13 @@ export function LogPage(props: {
       )}
 
       {error && <p className="card error">{error}</p>}
-      {day && <Totals totals={day.totals} targets={day.targets} onSettings={props.onSettings} />}
+      {day && <Totals date={day.date} totals={day.totals} targets={day.targets} onSettings={props.onSettings} />}
 
       <LogBar onResult={setReview} onManual={() => setAdding(true)} />
 
       {day && (
-        <motion.section key={day.date} className="card" aria-label="Logged food" {...soft} transition={spring}>
+        <div>
+        <motion.section key={day.date} className="card" aria-label="Logged food" initial={{ opacity: 0, x: direction * 36 }} animate={{ opacity: 1, x: 0 }} transition={spring}>
           <div className="list-head">
             <h3>{entries.length === 0 ? "Nothing logged yet" : `Logged · ${entries.length}`}</h3>
             {entries.length > 0 &&
@@ -286,6 +309,7 @@ export function LogPage(props: {
             </AnimatePresence>
           </ul>
         </motion.section>
+        </div>
       )}
 
       {createPortal(
@@ -327,6 +351,6 @@ export function LogPage(props: {
           />
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   );
 }

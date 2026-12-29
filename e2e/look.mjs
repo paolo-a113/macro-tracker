@@ -27,7 +27,7 @@ const open = async (options) => {
   await page.goto(BASE);
   await page.locator(".ring").waitFor();
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(1500);
   return page;
 };
 const shot = async (page, name, fullPage = false) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage }); };
@@ -70,7 +70,11 @@ async function contrast(page) {
       const d = g.getImageData(Math.max(0, t.x), t.y, Math.max(1, t.w), Math.max(1, t.h)).data;
       const avg = [0, 0, 0];
       for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) avg[k] += d[i + k] / (d.length / 4);
-      const a = lum(t.color.match(/[\d.]+/g).slice(0, 3).map(Number)), b = lum(avg);
+      // Painted once to turn any CSS colour format (oklab, color-mix…) into plain RGB.
+      const dot = document.createElement("canvas").getContext("2d");
+      dot.fillStyle = t.color;
+      dot.fillRect(0, 0, 1, 1);
+      const a = lum([...dot.getImageData(0, 0, 1, 1).data].slice(0, 3)), b = lum(avg);
       return { ...t, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
     });
   }, { png, texts });
@@ -93,7 +97,7 @@ try {
   await shot(phone, "m1-today");
   await shot(phone, "m2-today-full", true);
   const fonts = await phone.evaluate(() => ({ head: getComputedStyle(document.querySelector(".date-label span")).fontFamily, ui: getComputedStyle(document.body).fontFamily, loaded: [...document.fonts].filter((x) => x.status === "loaded").map((x) => x.family).join() }));
-  ok(/Fraunces/.test(fonts.head) && /Nunito/.test(fonts.ui) && /Fraunces/.test(fonts.loaded) && /Nunito/.test(fonts.loaded), "Fraunces and Nunito are loaded and used", JSON.stringify(fonts));
+  ok(/Instrument Serif/.test(fonts.head) && /Nunito/.test(fonts.ui) && /Instrument Serif/.test(fonts.loaded) && /Nunito/.test(fonts.loaded), "Instrument Serif and Nunito are loaded and used", JSON.stringify(fonts));
   ok((await overflow(phone)) <= 0, "phone: no sideways scrolling");
   const [composer, nav] = [await phone.locator(".logbar").boundingBox(), await phone.locator(".tabbar").boundingBox()];
   ok(composer.y + composer.height <= nav.y + 12, "phone: the whole composer is visible without scrolling", `${composer.y + composer.height} vs ${nav.y}`);
@@ -101,6 +105,15 @@ try {
   await checkContrast(phone, "phone day");
   const small = await phone.evaluate(() => [...document.querySelectorAll("main button, nav button")].filter((b) => { const r = b.getBoundingClientRect(); return r.height > 0 && r.height < 36; }).map((b) => b.innerText || b.ariaLabel));
   ok(small.length === 0, "phone: tap targets are at least 36px tall", JSON.stringify(small));
+
+  const level = () => phone.locator(".macro.p .liquid").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m42 / e.offsetHeight);
+  const low = await level();
+  ok(Math.abs(low - (1 - 80 / 150) * 0.77) < 0.02, "liquid level matches protein eaten (80 of 150g)", String(low));
+  ok((await phone.locator(".bloom, .splash").count()) === 0, "no flower or ripple before there is a reason");
+  const widest = await phone.locator(".date-label span").evaluate((e) => { const c = e.cloneNode(); c.textContent = "Wednesday"; c.style.cssText = "position:absolute;width:max-content"; e.after(c); const right = c.getBoundingClientRect().right; c.remove(); return right; });
+  ok(widest < (await phone.locator(".moon").boundingBox()).x, "the longest day name does not touch the moon", String(widest));
+  const lum = await phone.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  ok(lum === "rgb(21, 12, 30)", "the page itself is dark, so nothing flashes light", lum);
 
   const eaten = phone.locator(".kcal-line .big").first();
   await phone.getByRole("button", { name: "Search my foods or enter manually" }).click();
@@ -115,6 +128,7 @@ try {
   await phone.getByRole("button", { name: "Next day" }).click();
   await phone.waitForTimeout(1200);
   ok((await eaten.innerText()) === "1100", "animated total settles on the exact number", await eaten.innerText());
+  ok((await level()) < low - 0.05, "logging food raises the liquid");
 
   await phone.locator("input[type=file]").setInputFiles(ICON);
   await phone.locator(".thumb-wrap img").waitFor();
@@ -129,7 +143,14 @@ try {
   await shot(phone, "m5-review");
   await checkContrast(phone, "phone review");
   await phone.getByRole("button", { name: /^Add to today/ }).click();
+  await phone.locator(".splash").waitFor({ state: "attached", timeout: 3000 }).then(() => ok(true, "logging food sends out a ripple"), () => ok(false, "logging food sends out a ripple"));
   await phone.getByRole("dialog").waitFor({ state: "detached" });
+  await post("/api/entries", { date: day(0), servings: 1, food: bowl });
+  await phone.reload();
+  await phone.locator(".bloom").waitFor({ timeout: 4000 }).then(() => ok(true, "the flower blooms once protein reaches its target"), () => ok(false, "the flower blooms once protein reaches its target"));
+  await phone.waitForTimeout(1600);
+  await shot(phone, "m11-bloom");
+  await checkContrast(phone, "phone, tiles full");
   await phone.locator("ul.entries .row-main").first().click();
   await phone.waitForTimeout(700);
   await shot(phone, "m6-entry");
@@ -161,7 +182,9 @@ try {
   const tiny = await open({ viewport: { width: 320, height: 640 } });
   ok((await overflow(tiny)) <= 0, "smallest phone (320px): no sideways scrolling", String(await overflow(tiny)));
   await shot(tiny, "s1-small");
-  ok(await tiny.locator(".macro").evaluateAll((m) => m.every((x) => x.scrollWidth <= x.clientWidth)), "smallest phone: macros fit their tiles");
+  const label = await tiny.locator(".macro.p .lbl").evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right; });
+  ok(label <= (await tiny.locator(".bloom").boundingBox()).x + 2, "smallest phone: the flower does not cover its label");
+  ok(await tiny.locator(".macro .val").evaluateAll((m) => m.every((x) => x.scrollWidth <= x.clientWidth)), "smallest phone: macros fit their tiles");
 
   // ---------- desktop ----------
   const desk = await open({ viewport: { width: 1440, height: 900 } });
