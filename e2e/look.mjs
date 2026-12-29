@@ -107,6 +107,12 @@ try {
   ok(small.length === 0, "phone: tap targets are at least 36px tall", JSON.stringify(small));
 
   const level = () => phone.locator(".macro.p .liquid").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m42 / e.offsetHeight);
+  const tile = (k) => phone.locator(`.macro.${k}`).innerText().then((t) => t.replace(/\s+/g, " "));
+  ok(/70 ?g to go at least 150g/.test(await tile("p")) && /82 ?g left max 200g/.test(await tile("c")), "protein counts up to a goal, carbs count down to a limit", (await tile("p")) + " | " + (await tile("c")));
+  const carbs = await phone.locator(".macro.c .liquid").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m42 / e.offsetHeight);
+  ok(Math.abs(carbs - (118 / 200) * 0.77) < 0.02, "the carbs tile drains as you eat", String(carbs));
+  const firstRow = await phone.locator("ul.entries li").first().boundingBox();
+  ok(firstRow.y + firstRow.height <= (await phone.locator(".logbar").boundingBox()).y, "phone: logged food is visible without scrolling", JSON.stringify(firstRow));
   const low = await level();
   ok(Math.abs(low - (1 - 80 / 150) * 0.77) < 0.02, "liquid level matches protein eaten (80 of 150g)", String(low));
   ok((await phone.locator(".bloom, .splash").count()) === 0, "no flower or ripple before there is a reason");
@@ -115,7 +121,7 @@ try {
   const lum = await phone.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
   ok(lum === "rgb(21, 12, 30)", "the page itself is dark, so nothing flashes light", lum);
 
-  const eaten = phone.locator(".kcal-line .big").first();
+  const eaten = phone.locator(".kcal-line .eaten");
   await phone.getByRole("button", { name: "Search my foods or enter manually" }).click();
   await phone.getByRole("dialog").locator("ul.list li").first().waitFor();
   await phone.waitForTimeout(600);
@@ -142,6 +148,10 @@ try {
   await phone.waitForTimeout(800);
   await shot(phone, "m5-review");
   await checkContrast(phone, "phone review");
+  const inView = async (l) => { const b = await l.boundingBox(); return b && b.y >= 0 && b.y + b.height <= phone.viewportSize().height; };
+  ok(await inView(phone.getByRole("button", { name: /^Add to today/ })), "phone: Add is on screen without scrolling, however long the list");
+  const rowH = (await phone.locator(".ritem").first().boundingBox()).height;
+  ok(rowH <= 125, "phone: review rows are compact", `${rowH}px`);
   await phone.getByRole("button", { name: /^Add to today/ }).click();
   await phone.locator(".splash").waitFor({ state: "attached", timeout: 3000 }).then(() => ok(true, "logging food sends out a ripple"), () => ok(false, "logging food sends out a ripple"));
   await phone.getByRole("dialog").waitFor({ state: "detached" });
@@ -151,11 +161,22 @@ try {
   await phone.waitForTimeout(1600);
   await shot(phone, "m11-bloom");
   await checkContrast(phone, "phone, tiles full");
+  ok(/reached/.test(await tile("p")) && /over/.test(await tile("c")) && (await phone.locator(".macro.p.done, .macro.c.over").count()) === 2, "over protein is good news, over carbs is a warning", (await tile("p")) + " | " + (await tile("c")));
+  const swipe = (dx) => phone.evaluate((dx) => { const el = document.querySelector(".totals"); const t = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 }); el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [t(200)], changedTouches: [t(200)] })); el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: [t(200 + dx)] })); }, dx);
+  await swipe(120);
+  await phone.waitForTimeout(600);
+  ok((await phone.locator(".date-label span").innerText()) === "Yesterday", "phone: swiping right opens the day before");
+  await swipe(-120);
+  await phone.waitForTimeout(600);
+  ok((await phone.locator(".date-label span").innerText()) === "Today", "phone: swiping left comes back");
   await phone.locator("ul.entries .row-main").first().click();
   await phone.waitForTimeout(700);
   await shot(phone, "m6-entry");
   await phone.getByRole("button", { name: "Close" }).click();
   await phone.getByRole("dialog").waitFor({ state: "detached" });
+  await phone.getByRole("button", { name: "Day options" }).click();
+  await phone.waitForTimeout(400);
+  await shot(phone, "m12-menu");
   await phone.getByRole("button", { name: "Select", exact: true }).click();
   await phone.locator("ul.entries input[type=checkbox]").first().check();
   await phone.waitForTimeout(600);
@@ -176,7 +197,7 @@ try {
     await phone.waitForTimeout(900);
     await shot(phone, file);
     await checkContrast(phone, `phone ${tab}`);
-    ok(await phone.locator("main .card").evaluateAll((cards) => cards.every((c) => parseFloat(getComputedStyle(c).paddingLeft) >= 28)), `phone ${tab}: cards keep their padding`);
+    ok(await phone.locator("main .card").evaluateAll((cards) => cards.every((c) => parseFloat(getComputedStyle(c).paddingLeft) >= 18)), `phone ${tab}: cards keep their padding`);
     ok((await overflow(phone)) <= 0, `phone ${tab}: no sideways scrolling`);
   }
   const tiny = await open({ viewport: { width: 320, height: 640 } });
@@ -184,7 +205,7 @@ try {
   await shot(tiny, "s1-small");
   const label = await tiny.locator(".macro.p .lbl").evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right; });
   ok(label <= (await tiny.locator(".bloom").boundingBox()).x + 2, "smallest phone: the flower does not cover its label");
-  ok(await tiny.locator(".macro .val").evaluateAll((m) => m.every((x) => x.scrollWidth <= x.clientWidth)), "smallest phone: macros fit their tiles");
+  ok(await tiny.locator(".macro .val, .macro .of").evaluateAll((m) => m.every((x) => x.scrollWidth <= x.clientWidth)), "smallest phone: macros fit their tiles");
 
   // ---------- desktop ----------
   const desk = await open({ viewport: { width: 1440, height: 900 } });
@@ -192,10 +213,10 @@ try {
   ok((await desk.locator(".side-cal").isVisible()) && (await desk.locator(".aside").isVisible()), "desktop: calendar and side panels are shown");
   ok((await overflow(desk)) <= 0, "desktop: no sideways scrolling");
   await checkContrast(desk, "desktop day");
-  const before = Number(await desk.locator(".kcal-line .big").first().innerText());
+  const before = Number(await desk.locator(".kcal-line .eaten").innerText());
   await desk.getByRole("button", { name: "Log Greek yogurt" }).click();
   await desk.waitForTimeout(1200);
-  ok(Number(await desk.locator(".kcal-line .big").first().innerText()) === before + 100, "desktop: one click in 'Your usuals' logs it and the day updates");
+  ok(Number(await desk.locator(".kcal-line .eaten").innerText()) === before + 100, "desktop: one click in 'Your usuals' logs it and the day updates");
   await desk.getByRole("button", { name: "Previous month" }).click();
   await desk.waitForTimeout(300);
   await desk.locator(".cal button:not(.out)").nth(9).click();

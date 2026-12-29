@@ -2,7 +2,7 @@ import { MACRO_FIELDS } from "../src/types.ts";
 import type { DayData, DaySummary, Entry, Food, Macros, NewFood } from "../src/types.ts";
 import { HttpError, round } from "./http.ts";
 import { rankFoods } from "./rank.ts";
-import { spriteKey } from "./sprites.ts";
+import { spriteKey, spriteSubject } from "./sprites.ts";
 
 // D1 allows at most 100 bound parameters per query and limits statements per batch.
 const CHUNK = 50;
@@ -98,10 +98,10 @@ export async function createFood(db: D1Database, f: NewFood, source = "manual"):
 
   const row = await db
     .prepare(
-      `insert into foods (name, brand, serving, kcal, protein_g, carbs_g, fat_g, barcode, source, created_at)
-       values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) returning *`,
+      `insert into foods (name, brand, serving, kcal, protein_g, carbs_g, fat_g, barcode, source, created_at, look, sprite_id)
+       values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) returning *`,
     )
-    .bind(f.name, brand, serving, f.kcal, f.protein_g, f.carbs_g, f.fat_g, f.barcode ?? null, source, now())
+    .bind(f.name, brand, serving, f.kcal, f.protein_g, f.carbs_g, f.fat_g, f.barcode ?? null, source, now(), f.look || null, f.sprite_id ?? null)
     .first<Food>();
   return row!;
 }
@@ -117,8 +117,11 @@ export async function updateFood(db: D1Database, id: number, patch: Partial<NewF
       sets.push(`${c} = ?${values.length}`);
     }
   }
-  // Renamed to something else: the old picture no longer fits.
-  if (patch.name !== undefined && spriteKey(patch.name) !== spriteKey(before.name)) sets.push("sprite_id = null", "sprite_tried = null");
+  // Described differently now: draw it again from the new name and brand. Changing only the numbers keeps the picture.
+  const after = { name: patch.name ?? before.name, brand: patch.brand ?? before.brand };
+  if (spriteKey(spriteSubject(after)) !== spriteKey(spriteSubject({ name: before.name, brand: before.brand }))) {
+    sets.push("look = null", "sprite_id = null", "sprite_tried = null");
+  }
   if (sets.length) {
     values.push(id);
     await db.prepare(`update foods set ${sets.join(", ")} where id = ?${values.length}`).bind(...values).run();

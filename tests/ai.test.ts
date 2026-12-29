@@ -6,7 +6,7 @@ import { HttpError } from "../server/http.ts";
 import type { Food, ParsedItem } from "../src/types.ts";
 
 const food = (id: number, name: string, extra: Partial<Food> = {}): Food => ({
-  id, name, brand: "", serving: "1 bowl", kcal: 380, protein_g: 32, carbs_g: 48, fat_g: 8, barcode: null, source: "manual", use_count: 0, last_used: null, sprite_id: null, ...extra,
+  id, name, brand: "", serving: "1 bowl", kcal: 380, protein_g: 32, carbs_g: 48, fat_g: 8, barcode: null, source: "manual", use_count: 0, last_used: null, sprite_id: null, look: null, ...extra,
 });
 const library = new Map([[7, food(7, "Protein oats")]]);
 
@@ -116,4 +116,18 @@ test("a saved food nobody mentioned is not slipped into the log", () => {
   assert.deepEqual(names([eggs, item("Mocha fit frappe", "library")], "2 eggs and an oat milk latte"), ["Large egg"]);
   assert.deepEqual(names([eggs, item("Mocha fit frappe", "library")], "2 eggs and a mocha frap"), ["Large egg", "Mocha fit frappe"]);
   assert.deepEqual(names([item("Protein oats", "library")], "my usual"), ["Protein oats"], "the only answer is kept");
+});
+
+test("descriptions carry through to the picture, and invisible changes reuse one for free", () => {
+  const saved = food(7, "Mocha frappe", { brand: "Earthbar", look: "Mocha frappe with whipped cream in an Earthbar cup", sprite_id: "abc" });
+  const lib = new Map([[7, saved]]);
+  const one = (r: object, prev: ParsedItem[] = []) => cleanItems({ items: [{ kcal: 300, source: "estimate", ...r }] }, lib, prev)[0];
+  const noWhip = one({ name: "Mocha frappe, no whip", brand: "Earthbar", look: "Mocha frappe, no whipped cream, in an Earthbar cup", same_look_as: null });
+  assert.equal(noWhip.brand, "Earthbar");
+  assert.match(noWhip.look!, /no whipped cream/);
+  assert.equal(noWhip.sprite_id, undefined);
+  const decaf = one({ name: "Mocha frappe, decaf", look: "something else", same_look_as: 7 });
+  assert.equal(decaf.sprite_id, "abc");
+  assert.equal(decaf.look, saved.look);
+  assert.equal(one({ name: "Toast" }, [{ name: "Toast", source: "estimate", look: "Two slices of toast" } as ParsedItem]).look, "Two slices of toast", "a correction that forgets the look keeps it");
 });

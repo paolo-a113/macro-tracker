@@ -37,6 +37,24 @@ export function App() {
     window.scrollTo(0, 0);
   };
 
+  // iPhones slide the keyboard over fixed elements instead of making room, so lift them by its height.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => {
+      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      const open = kb > 120 && vv.scale < 1.05;
+      document.documentElement.style.setProperty("--kb", open ? `${kb}px` : "0px");
+      document.documentElement.classList.toggle("typing", open);
+    };
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, []);
+
   // A phone left open overnight should land on the new today, not yesterday.
   useEffect(() => {
     let last = todayStr();

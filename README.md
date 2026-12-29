@@ -32,9 +32,17 @@ One bar at the top of the day: type what you ate, add photos, or both, then tap 
 
 ### Food pictures
 
-Every saved food gets a small moonlit illustration, drawn once (GPT Image 2.5 Flare, under 1 cent each), stored in the database and reused
-everywhere. Foods with the same name share one. "Draw a new picture" on a food in My foods replaces it. At most `SPRITE_DAILY_CAP` (40) are
-drawn per UTC day.
+Every saved food gets a picture: a calm studio-style photo on the same plum plate, angle and light. It is drawn from the full description,
+so "from Earthbar" gives an Earthbar cup and "no whip" leaves the cream off. When you log with a photo, the picture follows what the photo
+shows. About 0.8 cents each (GPT Image 2.5 Flare), at most `SPRITE_DAILY_CAP` (40) per UTC day, and only when something new must be drawn:
+
+- Logging or copying the same food reuses its picture, as do foods with the same look and changes you cannot see (decaf, new macros).
+- A visible change, or editing a food's name or brand in My foods, draws a new one. "Draw a new picture" does it on request.
+
+### Goals and limits
+
+Protein is a goal: its tile fills up and blooms once reached. Calories, carbs and fat are limits: they start full, drain as you eat, turn
+butter-yellow in the last 10% and rose when you go over.
 
 ### AI setup
 

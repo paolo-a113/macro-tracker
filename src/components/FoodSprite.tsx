@@ -1,11 +1,11 @@
 import { Utensils } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { api } from "../api.ts";
+import { ApiError, api } from "../api.ts";
 import { liquid } from "../motion.tsx";
 
 // Shared by every sprite on screen: each food is asked for once, two at a time, and drawing stops for this visit
-// if the server says no (no key, no credit, or the daily limit).
+// if the server says no (no key, or the daily limit).
 const asked = new Map<number, Promise<string | null>>();
 const drawn = new Map<number, string>();
 let stopped = false;
@@ -33,8 +33,8 @@ function request(foodId: number): Promise<string | null> {
         if (sprite_id) drawn.set(foodId, sprite_id);
         else setTimeout(() => asked.delete(foodId), 15_000);
         return sprite_id;
-      } catch {
-        stopped = true;
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 429 || e.status === 503)) stopped = true;
         return null;
       }
     });

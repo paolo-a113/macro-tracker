@@ -33,8 +33,11 @@ Never use the DevPass key (`~/.devpass_env`) for this app: its terms forbid powe
 - Colours, radii, shadows and fonts are tokens at the top of `src/styles.css`; use them. Dark only, tinted plum, never neutral gray or pure black.
 - Instrument Serif has one thin weight: use it at 24px or larger, in white. Everything smaller is Nunito.
 - Text and links use `--ink`, `--muted` or the `*-ink`/`--lavender-deep` tokens; `--lavender` is for fills with `--on-lavender` text. `npm run test:look` measures contrast.
-- Buttons and chips are pills, cards are 24px/28px, icons are Lucide at stroke 1.5 (no emoji). Motion uses `spring`/`liquid`/`soft` from `src/motion.tsx`.
+- Buttons and chips are pills, cards are 24px with 28px padding (18px below 1100px wide), icons are Lucide at stroke 1.5 (no emoji). Motion uses `spring`/`liquid`/`soft` from `src/motion.tsx`.
 - Animate only opacity and transforms in the background, and keep `backdrop-filter` off the cards: blurring a moving scene is slow on phones.
+- Phone first: the food bar is pinned above the tabs, each sheet's main button lives in its `footer`, and logged food must show without
+  scrolling. `test:look` checks these.
+- Food pictures: keep the wording in `spritePrompt` fixed. It alone keeps the plate, angle and light consistent (tested on a dozen foods).
 - Sheets, toasts and fixed bars must be portaled to `body`: an animated or blurred parent breaks `position: fixed`.
 - After changing `public/icon.svg`, run `node scripts/make-icons.mjs`.
 

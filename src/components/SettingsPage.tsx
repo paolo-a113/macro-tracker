@@ -6,10 +6,10 @@ import { fmt } from "../format.ts";
 import type { Macros } from "../types.ts";
 
 const FIELDS = [
-  ["kcal", "Calories"],
-  ["protein_g", "Protein (g)"],
-  ["carbs_g", "Carbs (g)"],
-  ["fat_g", "Fat (g)"],
+  ["kcal", "Calories", "at most"],
+  ["protein_g", "Protein (g)", "at least"],
+  ["carbs_g", "Carbs (g)", "at most"],
+  ["fat_g", "Fat (g)", "at most"],
 ] as const;
 
 export function SettingsPage() {
@@ -51,9 +51,11 @@ export function SettingsPage() {
       <div className="card form">
         <h3>Daily targets</h3>
         <div className="row4">
-          {FIELDS.map(([k, label]) => (
+          {FIELDS.map(([k, label, rule]) => (
             <label key={k}>
-              {label}
+              <span>
+                {label} <em>{rule}</em>
+              </span>
               <input inputMode="decimal" value={values[k]} onChange={(e) => setValues({ ...values, [k]: e.target.value })} />
             </label>
           ))}

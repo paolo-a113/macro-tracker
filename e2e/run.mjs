@@ -26,7 +26,7 @@ page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
 page.on("console", (m) => m.type() === "error" && problems.push("console: " + m.text()));
 const shot = async (n) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${n}.png` }); };
 const dialog = () => page.getByRole("dialog");
-const kcalEaten = async () => (await page.locator(".kcal-line .big").first().innerText()).trim();
+const kcalEaten = async () => (await page.locator(".kcal-line .eaten").innerText()).trim();
 const names = async () => page.locator("ul.entries .name").allInnerTexts();
 const entry = (name) => page.locator("ul.entries li", { hasText: name });
 const setDate = async (d) => { await page.locator(".date-label input").fill(d); await page.waitForTimeout(400); };
@@ -123,6 +123,7 @@ ok((await kcalEaten()) === "570", "past day logged: 1.5 x 380 = 570", await kcal
 await shot("06-past-day");
 
 // --- copy the whole past day forward; the note must come along
+await page.getByRole("button", { name: "Day options" }).click();
 await page.getByRole("button", { name: "Copy day to…" }).click();
 await dialog().waitFor();
 ok(!MEAL_WORDS.test(await dialog().innerText()), "no meal option in the copy dialog");
@@ -138,6 +139,7 @@ ok((await kcalEaten()) === String(1740 + 570), "today now includes the copied pa
 ok(await entry("meal prep").first().isVisible(), "copying keeps the note");
 
 // --- move one entry from today back to a past day
+await page.getByRole("button", { name: "Day options" }).click();
 await page.getByRole("button", { name: "Select", exact: true }).click();
 await entry("meal prep").locator("input[type=checkbox]").check();
 await page.getByRole("button", { name: "Move to…" }).click();

@@ -14,7 +14,9 @@ export interface Food extends Macros {
   source: string;
   use_count: number;
   last_used: string | null;
-  /** Its illustration, once drawn. */
+  /** Visible description used to draw it. */
+  look: string | null;
+  /** Its picture, once drawn. */
   sprite_id: string | null;
 }
 
@@ -50,6 +52,8 @@ export interface NewFood extends Macros {
   brand?: string;
   serving?: string;
   barcode?: string | null;
+  look?: string | null;
+  sprite_id?: string | null;
 }
 
 export const EMPTY_MACROS: Macros = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
@@ -71,6 +75,8 @@ export interface ParsedItem extends Macros {
   /** What the AI assumed ("~150 g cooked rice"), so an estimate can be judged at a glance. */
   assumptions: string;
   sprite_id?: string | null;
+  /** What it looks like, including details such as "no whipped cream". */
+  look?: string;
   /** Set when the numbers look inconsistent. */
   warning: string;
 }

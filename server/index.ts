@@ -44,6 +44,7 @@ function cleanClientItem(raw: any): ParsedItem {
     food_id: Number.isInteger(foodId) && foodId > 0 ? foodId : null,
     barcode: typeof raw?.barcode === "string" && isBarcode(raw.barcode) ? raw.barcode : null,
     sprite_id: typeof raw?.sprite_id === "string" && /^[0-9a-f-]{36}$/.test(raw.sprite_id) ? raw.sprite_id : null,
+    look: str(raw?.look, "look", { max: 300 }),
     assumptions: str(raw?.assumptions, "assumptions", { max: 200 }),
     warning: "",
   };
@@ -66,18 +67,22 @@ async function logItems(db: D1Database, raw: any) {
   const entries = [];
   for (const item of items) {
     let food: Food | null = null;
+    let picture = { look: item.look ?? "", sprite_id: item.sprite_id ?? null };
     if (item.food_id) {
       // A library item the user did not touch stays linked to the same food; an edited one becomes its own food.
       try {
         const existing = await store.getFood(db, item.food_id);
         if (sameFood(existing, item)) food = existing;
+        // Same food with corrected numbers: it still looks the same, so it keeps the picture.
+        else if (existing.name === item.name && existing.brand === item.brand) picture = { look: existing.look ?? "", sprite_id: existing.sprite_id };
+        else picture = { look: "", sprite_id: null };
       } catch {
         // The food was archived or removed since; fall through and save it again.
       }
     }
     food ??= await store.createFood(
       db,
-      { name: item.name, brand: item.brand, serving: item.serving, kcal: item.kcal, protein_g: item.protein_g, carbs_g: item.carbs_g, fat_g: item.fat_g, barcode: item.barcode },
+      { name: item.name, brand: item.brand, serving: item.serving, kcal: item.kcal, protein_g: item.protein_g, carbs_g: item.carbs_g, fat_g: item.fat_g, barcode: item.barcode, ...picture },
       item.source === "library" ? "manual" : item.source,
     );
     entries.push(

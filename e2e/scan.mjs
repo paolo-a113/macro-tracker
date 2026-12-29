@@ -31,7 +31,7 @@ const shot = async (n) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/$
 const sheet = () => page.getByRole("dialog");
 const input = () => page.getByLabel("Describe what you ate");
 const send = () => page.getByRole("button", { name: "Send", exact: true });
-const kcalToday = async () => (await page.locator(".kcal-line .big").first().innerText()).trim();
+const kcalToday = async () => (await page.locator(".kcal-line .eaten").innerText()).trim();
 const rows = () => sheet().locator(".ritem");
 const totalText = async () => (await sheet().locator(".total").innerText()).replace(/\s+/g, " ");
 const closeSheet = async () => { await sheet().getByRole("button", { name: "Close" }).click(); await sheet().waitFor({ state: "detached" }); };
@@ -44,7 +44,7 @@ try {
   await page.waitForTimeout(400);
 
   ok(await page.getByText(/isn't set up/).count() === 0, "AI is configured, so there is no 'not set up' notice");
-  ok(await send().isDisabled(), "send is disabled while nothing is entered");
+  ok((await send().count()) === 0 && (await page.getByRole("button", { name: "Search my foods or enter manually" }).isVisible()), "with nothing typed, the bar offers search instead of send");
 
   // ---------- A. describe it ----------
   await mockReset();

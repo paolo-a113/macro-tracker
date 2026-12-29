@@ -122,7 +122,7 @@ export function AddFood(props: { date: string; onClose: () => void; onChanged: (
   }
 
   return (
-    <Sheet title="Add food" onClose={props.onClose}>
+    <Sheet title="Add food" onClose={props.onClose} footer={<button className="secondary" onClick={props.onClose}>Done</button>}>
       <div className="seg tabs">
         {([["mine", "My foods"], ["new", "New food"], ["quick", "Quick add"]] as const).map(([id, text]) => (
           <button key={id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setError(""); setPicked(null); }}>
@@ -138,7 +138,7 @@ export function AddFood(props: { date: string; onClose: () => void; onChanged: (
         <>
           <div className="search-wrap">
             <Search />
-            <input className="search" type="search" placeholder="Search your foods" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+            <input className="search" type="search" placeholder="Search your foods" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           {foods && foods.length === 0 && (
             <p className="muted pad">
@@ -197,10 +197,6 @@ export function AddFood(props: { date: string; onClose: () => void; onChanged: (
           </button>
         </div>
       )}
-
-      <button className="secondary done" onClick={props.onClose}>
-        Done
-      </button>
     </Sheet>
   );
 }

@@ -66,13 +66,10 @@ function Row(props: { item: ParsedItem; onChange: (i: ParsedItem) => void; onRem
           </span>
         </button>
         <span className="kcal"><Num value={it.kcal * it.servings} /></span>
-        <button className="x" aria-label={`Remove ${it.name}`} onClick={props.onRemove}>
-          <X />
-        </button>
       </div>
-      {it.assumptions && <div className="assume">{it.assumptions}</div>}
       <div className="rbottom">
         <span className={`badge ${it.source}`}>{BADGES[it.source]}</span>
+        <span className="assume">{it.assumptions}</span>
         <div className="qty">
           <button aria-label={`Less ${it.name}`} onClick={() => bump(-0.5)}>
             <Minus />
@@ -82,6 +79,9 @@ function Row(props: { item: ParsedItem; onChange: (i: ParsedItem) => void; onRem
             <Plus />
           </button>
         </div>
+        <button className="x" aria-label={`Remove ${it.name}`} onClick={props.onRemove}>
+          <X />
+        </button>
       </div>
       {it.warning && <div className="warn"><TriangleAlert /> {it.warning}</div>}
       {open && (
@@ -141,7 +141,24 @@ export function ReviewSheet(props: { date: string; initial: ParseResult; onClose
   }
 
   return (
-    <Sheet title="Check and add" onClose={props.onClose}>
+    <Sheet
+      title="Check and add"
+      onClose={props.onClose}
+      footer={
+        <>
+          <div className="total">
+            <span>Total</span>
+            <span>
+              <b><Num value={total.kcal} /> kcal</b> <span className="muted">· P {fmt(total.p)} C {fmt(total.c)} F {fmt(total.f)}</span>
+            </span>
+          </div>
+          {error && <p className="error">{error}</p>}
+          <button className="primary" disabled={busy || items.length === 0} onClick={() => void add()}>
+          {busy ? "Working…" : `Add to ${label(props.date).replace(/^(Today|Yesterday|Tomorrow)$/, (d) => d.toLowerCase())}`}
+        </button>
+        </>
+      }
+    >
       {photoIds.length > 0 && (
         <div className="thumbs">
           {photoIds.map((id) => (
@@ -162,13 +179,6 @@ export function ReviewSheet(props: { date: string; initial: ParseResult; onClose
         </ul>
       )}
 
-      <div className="total">
-        <span>Total</span>
-        <span>
-          <b><Num value={total.kcal} /> kcal</b> <span className="muted">· P {fmt(total.p)} C {fmt(total.c)} F {fmt(total.f)}</span>
-        </span>
-      </div>
-
       <div className="fixrow">
         <input
           value={fix}
@@ -187,10 +197,6 @@ export function ReviewSheet(props: { date: string; initial: ParseResult; onClose
           Note (optional)
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="pre-workout, shared, anything…" maxLength={200} />
         </label>
-        {error && <p className="error">{error}</p>}
-        <button className="primary" disabled={busy || items.length === 0} onClick={() => void add()}>
-          {busy ? "Working…" : `Add to ${label(props.date).replace(/^(Today|Yesterday|Tomorrow)$/, (d) => d.toLowerCase())}`}
-        </button>
       </div>
     </Sheet>
   );

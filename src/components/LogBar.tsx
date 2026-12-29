@@ -1,4 +1,4 @@
-import { ArrowUp, Camera, LoaderCircle, X } from "lucide-react";
+import { ArrowUp, Camera, LoaderCircle, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
@@ -9,7 +9,12 @@ import type { ParseResult } from "../types.ts";
 
 const MAX_PHOTOS = 4;
 
-export function LogBar(props: { onResult: (r: ParseResult) => void; onManual: () => void }) {
+export function LogBar(props: {
+  /** Floats above the tab bar, always in thumb reach. */
+  pinned?: boolean;
+  hidden?: boolean;
+  onResult: (r: ParseResult) => void; onManual: () => void;
+}) {
   const [text, setText] = useState("");
   const [photos, setPhotos] = useState<(Prepared & { key: number })[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -19,12 +24,15 @@ export function LogBar(props: { onResult: (r: ParseResult) => void; onManual: ()
   const [status, setStatus] = useState<{ ai: boolean; remaining: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const nextKey = useRef(0);
-  const card = useRef<HTMLElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
 
-  // Photos make this card taller; keep the send button clear of the floating tab bar.
+  // Grows with the description, up to a few lines.
   useEffect(() => {
-    if (photos.length > 0) card.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [photos.length]);
+    const el = field.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight + 3, 132)}px`;
+  }, [text]);
 
   useEffect(() => {
     api.config().then(setStatus, () => setStatus(null));
@@ -85,8 +93,8 @@ export function LogBar(props: { onResult: (r: ParseResult) => void; onManual: ()
   const ready = !!text.trim() || photos.length > 0;
   return (
     <section
-      ref={card}
-      className={`card logbar ${dragging ? "drag" : ""}`}
+      className={`card logbar ${props.pinned ? "pinned" : ""} ${dragging ? "drag" : ""}`}
+      hidden={props.hidden}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
@@ -119,19 +127,31 @@ export function LogBar(props: { onResult: (r: ParseResult) => void; onManual: ()
         <button className="cam" aria-label="Take or choose photos" disabled={busy || photos.length >= MAX_PHOTOS} onClick={() => fileInput.current?.click()}>
           <Camera />
         </button>
-        <input
+        <textarea
+          ref={field}
           className="logtext"
+          rows={1}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void send()}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            void send();
+          }}
           placeholder="What did you eat?"
           enterKeyHint="send"
           maxLength={2000}
           aria-label="Describe what you ate"
         />
-        <button className="send" aria-label="Send" disabled={!ready || busy || preparing} onClick={() => void send()}>
-          {busy || preparing ? <LoaderCircle className="breathe" /> : <ArrowUp />}
-        </button>
+        {ready || busy || preparing ? (
+          <button className="send" aria-label="Send" disabled={!ready || busy || preparing} onClick={() => void send()}>
+            {busy || preparing ? <LoaderCircle className="breathe" /> : <ArrowUp />}
+          </button>
+        ) : (
+          <button className="find" aria-label="Search my foods or enter manually" onClick={props.onManual}>
+            <Search />
+          </button>
+        )}
       </div>
       {preparing && <p className="note breathe">Reading photos…</p>}
       {busy && <p className="note breathe">Working it out… this can take a few seconds.</p>}
@@ -145,9 +165,6 @@ export function LogBar(props: { onResult: (r: ParseResult) => void; onManual: ()
       )}
       {status && !status.ai && <p className="note">AI logging isn't set up yet. Barcodes, search and manual entry still work.</p>}
       {status?.ai && status.remaining <= 10 && <p className="note">{status.remaining} AI logs left today.</p>}
-      <button className="link manual" onClick={props.onManual}>
-        Search my foods or enter manually
-      </button>
     </section>
   );
 }

@@ -1,5 +1,13 @@
 import type { DayData, DaySummary, Entry, Food, Macros, NewFood, ParsedItem, ParseResult } from "./types.ts";
 
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -8,7 +16,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(navigator.onLine ? "Couldn't reach the app. Try again." : "You're offline. This will work again once you reconnect.");
   }
   const json = (await res.json().catch(() => ({}))) as any;
-  if (!res.ok) throw new Error(json.error ?? res.statusText);
+  if (!res.ok) throw new ApiError(res.status, json.error ?? res.statusText);
   return json as T;
 }
 

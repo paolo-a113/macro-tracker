@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { motion } from "motion/react";
+import { motion, useDragControls } from "motion/react";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -9,8 +9,9 @@ import { spring } from "../motion.tsx";
 let openSheets = 0;
 
 /** Slides up from the bottom on a phone; a centered dialog on wide screens (see .backdrop in styles.css). */
-export function Sheet(props: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet(props: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
+  const drag = useDragControls();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && props.onClose();
@@ -49,14 +50,22 @@ export function Sheet(props: { title: string; onClose: () => void; children: Rea
         animate={{ y: 0, scale: 1 }}
         exit={{ y: 32, scale: 0.98 }}
         transition={spring}
+        drag="y"
+        dragListener={false}
+        dragControls={drag}
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={{ top: 0, bottom: 0.8 }}
+        onDragEnd={(_, info) => (info.offset.y > 110 || info.velocity.y > 600) && props.onClose()}
       >
-        <div className="sheet-head">
+        {/* Swipe the header down to close, as phone sheets do. */}
+        <div className="sheet-head" onPointerDown={(e) => e.pointerType === "touch" && drag.start(e)}>
           <h2>{props.title}</h2>
           <button className="round" aria-label="Close" onClick={props.onClose}>
             <X />
           </button>
         </div>
         <div className="sheet-body">{props.children}</div>
+        {props.footer && <div className="sheet-foot">{props.footer}</div>}
       </motion.div>
     </motion.div>,
     document.body,

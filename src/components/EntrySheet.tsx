@@ -57,7 +57,23 @@ export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged
 
   const n = Number(servings);
   return (
-    <Sheet title={e.name} onClose={props.onClose}>
+    <Sheet
+      title={e.name}
+      onClose={props.onClose}
+      footer={
+        <>
+          {error && <p className="error">{error}</p>}
+          <div className="footrow">
+            <button className="danger" aria-label="Delete entry" disabled={busy} onClick={remove}>
+              <Trash2 />
+            </button>
+            <button className="primary" disabled={busy} onClick={save}>
+              Save
+            </button>
+          </div>
+        </>
+      }
+    >
       <div className="form">
         {!e.photo_id && <FoodSprite foodId={e.food_id} spriteId={e.sprite_id} big />}
         {e.photo_id && <img className="ephoto" src={`/api/photos/${e.photo_id}`} alt="" onError={(ev) => (ev.currentTarget.style.display = "none")} />}
@@ -95,13 +111,6 @@ export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged
           </>
         )}
 
-        {error && <p className="error">{error}</p>}
-        <button className="primary" disabled={busy} onClick={save}>
-          Save
-        </button>
-        <button className="danger" disabled={busy} onClick={remove}>
-          <Trash2 /> Delete entry
-        </button>
       </div>
     </Sheet>
   );

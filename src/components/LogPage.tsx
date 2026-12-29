@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Copy, MoveRight, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, CopyPlus, Ellipsis, ListChecks, MoveRight, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -12,14 +12,19 @@ import { AddFood } from "./AddFood.tsx";
 import { DatesDialog } from "./DatesDialog.tsx";
 import { FoodSprite } from "./FoodSprite.tsx";
 import { EntrySheet } from "./EntrySheet.tsx";
+import { DESKTOP, useMedia } from "../useMedia.ts";
 import { LogBar } from "./LogBar.tsx";
 import { ReviewSheet } from "./ReviewSheet.tsx";
 
 const RING = 2 * Math.PI * 64;
 
-function Ring(props: { value: number; target?: number; glow: number }) {
-  const { value, target } = props;
-  const part = target ? Math.min(1, value / target) : 0;
+/** Calories are a limit, so the ring starts full and empties as you eat. Without a target it just counts. */
+function Ring(props: { eaten: number; target?: number; glow: number }) {
+  const { eaten, target } = props;
+  // From the rounded figures on screen, so "eaten" and "left" always add up to the target.
+  const left = target ? Math.round(target) - Math.round(eaten) : null;
+  const over = left !== null && left < 0;
+  const part = !target ? 0 : over ? 1 : left! / target;
   // Where the arc last stood, so restarting it for the glow continues from there. Zero on first open: it draws itself.
   const drawn = useRef(0);
   return (
@@ -28,7 +33,7 @@ function Ring(props: { value: number; target?: number; glow: number }) {
         <circle className="bg" cx="72" cy="72" r="64" />
         <motion.circle
           key={props.glow}
-          className={`fg ${target && value > target ? "over" : ""} ${props.glow ? "glow" : ""}`}
+          className={`fg ${over ? "over" : ""} ${props.glow ? "glow" : ""}`}
           cx="72"
           cy="72"
           r="64"
@@ -39,39 +44,54 @@ function Ring(props: { value: number; target?: number; glow: number }) {
           transition={liquid}
         />
       </svg>
-      <div className="ring-in">
-        <div className="big">
-          <Num value={value} from={0} />
+      <div className={`ring-in ${left === null ? "" : "left"} ${over ? "neg" : ""}`}>
+        <div className={left === null ? "big eaten" : "big"}>
+          <Num value={left === null ? eaten : Math.abs(left)} from={left === null ? 0 : Math.round(target!)} />
         </div>
-        <div className="muted">{target ? `of ${fmt(target)} kcal` : "kcal eaten"}</div>
+        <div className="muted">{left === null ? "kcal eaten" : over ? "kcal over" : "kcal left"}</div>
       </div>
     </div>
   );
 }
 
+/**
+ * Protein is a goal to reach: the tile fills up, and passing the target is good news.
+ * Carbs and fat are limits to stay under: the tile starts full and drains, then warns.
+ */
 function Macro(props: { label: string; value: number; target?: number; kind: "p" | "c" | "f" }) {
-  const part = props.target ? Math.min(1, props.value / props.target) : 0;
+  const { target, kind } = props;
+  const goal = kind === "p";
+  const eaten = Math.round(props.value);
+  const rest = target ? Math.round(target) - eaten : 0;
+  const done = goal && !!target && rest <= 0;
+  const over = !goal && !!target && rest < 0;
+  const low = !goal && !!target && !over && rest <= target * 0.1;
+  const level = !target ? 0 : goal ? Math.min(1, props.value / target) : Math.max(0, 1 - props.value / target);
+  const words = !target || done ? "" : goal ? "to go" : over ? "over" : "left";
   return (
-    <div className={`macro ${props.kind}`}>
-      <motion.div className="liquid" initial={{ y: "90%" }} animate={{ y: part > 0 ? `${(part < 1 ? Math.max(0.12, 1 - part) : 0) * 77}%` : "90%" }} transition={liquid} aria-hidden="true">
+    <div className={`macro ${kind} ${done ? "done" : over ? "over" : low ? "low" : ""}`}>
+      <motion.div className="liquid" initial={{ y: "90%" }} animate={{ y: level > 0 ? `${(level < 1 ? Math.max(0.12, 1 - level) : 0) * 77}%` : "90%" }} transition={liquid} aria-hidden="true">
         <svg className="wave" viewBox="0 0 200 8" preserveAspectRatio="none">
           <path d="M0 8V4Q12.5 0 25 4T50 4T75 4T100 4T125 4T150 4T175 4T200 4V8Z" />
         </svg>
       </motion.div>
-      <AnimatePresence>{props.kind === "p" && part >= 1 && <Bloom />}</AnimatePresence>
+      <AnimatePresence>{done && <Bloom />}</AnimatePresence>
       <div className="lbl">{props.label}</div>
       <div className="val">
-        <Num value={props.value} from={0} />
-        <small>{props.target ? ` / ${fmt(props.target)}g` : "g"}</small>
+        <Num value={target && !done ? Math.abs(rest) : eaten} from={goal || !target ? 0 : Math.round(target)} />
+        <small>g {words}</small>
       </div>
+      {target ? (
+        <div className="of">
+          {done ? "reached" : goal ? "at least" : "max"} {fmt(target)}g
+        </div>
+      ) : null}
     </div>
   );
 }
 
 function Totals(props: { date: string; totals: Macros; targets: Macros | null; onSettings: () => void }) {
   const { totals: t, targets: g } = props;
-  // From the rounded figures on screen, so "eaten" and "left" always add up to the target.
-  const left = g ? Math.round(g.kcal) - Math.round(t.kcal) : null;
   // Counts the times food was added while looking at this day; each one sends out a ripple.
   const [ripples, setRipples] = useState(0);
   const before = useRef({ date: props.date, kcal: t.kcal });
@@ -80,18 +100,18 @@ function Totals(props: { date: string; totals: Macros; targets: Macros | null; o
     before.current = { date: props.date, kcal: t.kcal };
   }, [props.date, t.kcal]);
   return (
-    <section className="card" aria-label="Day totals">
+    <section className="card totals" aria-label="Day totals">
       <div className="clip" aria-hidden="true">
         {ripples > 0 && <span key={ripples} className="splash" />}
       </div>
       <div className="kcal-line">
-        <Ring value={t.kcal} target={g?.kcal} glow={ripples} />
-        {left !== null && (
-          <div className={`left ${left < 0 ? "neg" : ""}`}>
-            <div className="big">
-              <Num value={Math.abs(left)} from={Math.round(g!.kcal)} />
+        <Ring eaten={t.kcal} target={g?.kcal} glow={ripples} />
+        {g && (
+          <div>
+            <div className="big eaten">
+              <Num value={t.kcal} from={0} />
             </div>
-            <div className="muted">{left < 0 ? "kcal over" : "kcal left"}</div>
+            <div className="muted">eaten · max {fmt(g.kcal)} kcal</div>
           </div>
         )}
       </div>
@@ -129,6 +149,9 @@ export function LogPage(props: {
   const [dialog, setDialog] = useState<"copy" | "move" | null>(null);
   const [wholeDay, setWholeDay] = useState(false);
   const [error, setError] = useState("");
+  const [menu, setMenu] = useState(false);
+  const desktop = useMedia(DESKTOP);
+  const touch = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -210,7 +233,23 @@ export function LogPage(props: {
 
   const today = todayStr();
   return (
-    <div className="stack rise">
+    <div
+      className="stack rise"
+      onTouchStart={(e) => {
+        const t = e.touches[0];
+        // The screen edges belong to the phone's own back gesture.
+        const usable = e.touches.length === 1 && t.clientX > 28 && t.clientX < window.innerWidth - 28;
+        touch.current = usable && e.currentTarget.contains(e.target as Node) ? { x: t.clientX, y: t.clientY } : null;
+      }}
+      onTouchEnd={(e) => {
+        const from = touch.current;
+        touch.current = null;
+        if (!from || selecting) return;
+        const dx = e.changedTouches[0].clientX - from.x;
+        const dy = e.changedTouches[0].clientY - from.y;
+        if (Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) / 2) setDate(addDays(date, dx < 0 ? 1 : -1));
+      }}
+    >
       <header className="datebar">
         <label className="date-label">
           <span>{dayTitle(date)}</span>
@@ -256,33 +295,49 @@ export function LogPage(props: {
       {error && <p className="card error">{error}</p>}
       {day && <Totals date={day.date} totals={day.totals} targets={day.targets} onSettings={props.onSettings} />}
 
-      <LogBar onResult={setReview} onManual={() => setAdding(true)} />
+      {desktop ? (
+        <LogBar onResult={setReview} onManual={() => setAdding(true)} />
+      ) : (
+        createPortal(<LogBar pinned hidden={selecting} onResult={setReview} onManual={() => setAdding(true)} />, document.body)
+      )}
 
       {day && (
         <div>
-        <motion.section key={day.date} className="card" aria-label="Logged food" initial={{ opacity: 0, x: direction * 36 }} animate={{ opacity: 1, x: 0 }} transition={spring}>
+        <motion.section key={day.date} className="card day" aria-label="Logged food" initial={{ opacity: 0, x: direction * 36 }} animate={{ opacity: 1, x: 0 }} transition={spring}>
           <div className="list-head">
             <h3>{entries.length === 0 ? "Nothing logged yet" : `Logged · ${entries.length}`}</h3>
-            {entries.length > 0 &&
-              (!selecting ? (
-                <span className="tools">
-                  <button className="link" onClick={() => setSelecting(true)}>
-                    Select
-                  </button>
-                  <button className="link" onClick={copyWholeDay}>
-                    Copy day to…
-                  </button>
-                </span>
-              ) : (
-                <span className="tools">
-                  <button className="link" onClick={() => setSelected(new Set(entries.map((e) => e.id)))}>
-                    All
-                  </button>
-                  <button className="link" onClick={stopSelecting}>
-                    Cancel
-                  </button>
-                </span>
-              ))}
+            {entries.length > 0 && selecting && (
+              <span className="tools">
+                <button className="link" onClick={() => setSelected(new Set(entries.map((e) => e.id)))}>
+                  All
+                </button>
+                <button className="link" onClick={stopSelecting}>
+                  Cancel
+                </button>
+              </span>
+            )}
+            {entries.length > 0 && !selecting && (
+              <span className="menu-wrap">
+                <button className="round plain" aria-label="Day options" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+                  <Ellipsis />
+                </button>
+                <AnimatePresence>
+                  {menu && (
+                    <>
+                      <div className="menu-away" onClick={() => setMenu(false)} />
+                      <motion.div className="menu" {...soft} transition={spring}>
+                        <button onClick={() => { setMenu(false); setSelecting(true); }}>
+                          <ListChecks /> Select
+                        </button>
+                        <button onClick={() => { setMenu(false); copyWholeDay(); }}>
+                          <CopyPlus /> Copy day to…
+                        </button>
+                      </motion.div>
+                    </>
+                  )}
+                </AnimatePresence>
+              </span>
+            )}
           </div>
           {entries.length === 0 && <p className="note">Type it, snap it, or pick one of your foods.</p>}
 
