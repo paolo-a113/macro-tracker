@@ -14,6 +14,8 @@ export interface Food extends Macros {
   source: string;
   use_count: number;
   last_used: string | null;
+  /** Its illustration, once drawn. */
+  sprite_id: string | null;
 }
 
 /** A logged item. Macros are per serving and frozen at log time. */
@@ -28,6 +30,8 @@ export interface Entry extends Macros {
   note: string;
   /** A photo taken while logging; deleted after 30 days, so it may be gone. */
   photo_id: string | null;
+  /** The linked food's illustration, once drawn. */
+  sprite_id?: string | null;
 }
 
 export interface DayData {
@@ -66,6 +70,7 @@ export interface ParsedItem extends Macros {
   barcode: string | null;
   /** What the AI assumed ("~150 g cooked rice"), so an estimate can be judged at a glance. */
   assumptions: string;
+  sprite_id?: string | null;
   /** Set when the numbers look inconsistent. */
   warning: string;
 }

@@ -4,6 +4,7 @@ import { aiStatus, parseFood } from "./ai.ts";
 import { HttpError, body, bodyLimited, date, ids, json, macros, num, str } from "./http.ts";
 import { isBarcode } from "./off.ts";
 import { photoResponse, purgeOldPhotos } from "./photos.ts";
+import { ensureSprite, spriteResponse } from "./sprites.ts";
 import type { Food, Macros, NewFood, ParsedItem, Source } from "../src/types.ts";
 
 export type { Env };
@@ -42,6 +43,7 @@ function cleanClientItem(raw: any): ParsedItem {
     source: SOURCES.includes(raw?.source) ? raw.source : "manual",
     food_id: Number.isInteger(foodId) && foodId > 0 ? foodId : null,
     barcode: typeof raw?.barcode === "string" && isBarcode(raw.barcode) ? raw.barcode : null,
+    sprite_id: typeof raw?.sprite_id === "string" && /^[0-9a-f-]{36}$/.test(raw.sprite_id) ? raw.sprite_id : null,
     assumptions: str(raw?.assumptions, "assumptions", { max: 200 }),
     warning: "",
   };
@@ -136,7 +138,7 @@ async function createEntry(db: D1Database, raw: any) {
   });
 }
 
-async function handle(req: Request, env: Env, url: URL): Promise<Response> {
+async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
   const { method } = req;
   const path = url.pathname;
   const db = env.DB;
@@ -146,6 +148,16 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
   if (method === "GET" && path === "/api/config") return json(200, await aiStatus(env, db));
 
   if (method === "GET" && (m = path.match(/^\/api\/photos\/([0-9a-f-]{36})$/))) return photoResponse(db, m[1]);
+
+  if (method === "GET" && (m = path.match(/^\/api\/sprites\/([0-9a-f-]{36})$/))) return spriteResponse(db, m[1]);
+
+  if (method === "POST" && (m = path.match(/^\/api\/foods\/(\d+)\/sprite$/))) {
+    const { again } = await body(req);
+    const work = ensureSprite(env, db, await store.getFood(db, Number(m[1])), again === true);
+    // Finish (and keep) a drawing that is already paid for, even if the phone goes away meanwhile.
+    ctx.waitUntil(work.catch(() => {}));
+    return json(200, { sprite_id: await work });
+  }
 
   if (method === "POST" && path === "/api/parse") {
     const b = await bodyLimited(req, MAX_PARSE_BYTES);
@@ -244,11 +256,11 @@ export default {
   async scheduled(_event, env) {
     await purgeOldPhotos(env.DB);
   },
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith("/api/")) return json(404, { error: "Not found" });
     try {
-      return await handle(req, env, url);
+      return await handle(req, env, url, ctx);
     } catch (err) {
       if (err instanceof HttpError) return json(err.status, { error: err.message });
       console.error(err);

@@ -10,6 +10,7 @@ import { Bloom } from "./Bloom.tsx";
 import type { DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
 import { AddFood } from "./AddFood.tsx";
 import { DatesDialog } from "./DatesDialog.tsx";
+import { FoodSprite } from "./FoodSprite.tsx";
 import { EntrySheet } from "./EntrySheet.tsx";
 import { LogBar } from "./LogBar.tsx";
 import { ReviewSheet } from "./ReviewSheet.tsx";
@@ -292,7 +293,7 @@ export function LogPage(props: {
                 return (
                   <motion.li key={e.id} layout="position" {...soft} transition={spring}>
                     {selecting && <input type="checkbox" checked={selected.has(e.id)} onChange={() => toggle(e.id)} aria-label={`Select ${e.name}`} />}
-                    {e.photo_id && <img className="thumb" src={`/api/photos/${e.photo_id}`} alt="" loading="lazy" onError={(ev) => (ev.currentTarget.style.display = "none")} />}
+                    <FoodSprite foodId={e.food_id} spriteId={e.sprite_id} />
                     <button className="row-main" onClick={() => (selecting ? toggle(e.id) : setEditing(e))}>
                       <span className="name">{e.name}</span>
                       <span className="sub">

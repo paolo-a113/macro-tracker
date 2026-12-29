@@ -2,6 +2,7 @@ import { MACRO_FIELDS } from "../src/types.ts";
 import type { DayData, DaySummary, Entry, Food, Macros, NewFood } from "../src/types.ts";
 import { HttpError, round } from "./http.ts";
 import { rankFoods } from "./rank.ts";
+import { spriteKey } from "./sprites.ts";
 
 // D1 allows at most 100 bound parameters per query and limits statements per batch.
 const CHUNK = 50;
@@ -56,7 +57,7 @@ export function sumEntries(entries: Entry[]): Macros {
 
 export async function getDay(db: D1Database, date: string): Promise<DayData> {
   const [entries, targets] = await Promise.all([
-    db.prepare("select * from entries where date = ?1 order by id").bind(date).all<Entry>(),
+    db.prepare("select e.*, f.sprite_id from entries e left join foods f on f.id = e.food_id where e.date = ?1 order by e.id").bind(date).all<Entry>(),
     targetsFor(db, date),
   ]);
   return { date, entries: entries.results, totals: sumEntries(entries.results), targets };
@@ -106,7 +107,7 @@ export async function createFood(db: D1Database, f: NewFood, source = "manual"):
 }
 
 export async function updateFood(db: D1Database, id: number, patch: Partial<NewFood>): Promise<Food> {
-  await getFood(db, id);
+  const before = await getFood(db, id);
   const cols = ["name", "brand", "serving", "kcal", "protein_g", "carbs_g", "fat_g", "barcode"] as const;
   const sets: string[] = [];
   const values: unknown[] = [];
@@ -116,6 +117,8 @@ export async function updateFood(db: D1Database, id: number, patch: Partial<NewF
       sets.push(`${c} = ?${values.length}`);
     }
   }
+  // Renamed to something else: the old picture no longer fits.
+  if (patch.name !== undefined && spriteKey(patch.name) !== spriteKey(before.name)) sets.push("sprite_id = null", "sprite_tried = null");
   if (sets.length) {
     values.push(id);
     await db.prepare(`update foods set ${sets.join(", ")} where id = ?${values.length}`).bind(...values).run();

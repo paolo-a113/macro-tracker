@@ -1,4 +1,5 @@
 import { chromium, devices } from "playwright-core";
+import { start as startMock } from "./mock-ai.mjs";
 // Drives the real UI in Chrome at iPhone size. It WRITES data, so it only runs against a local dev server
 // with an empty database. Run: npm run db:migrate:local && npm run dev, then in another terminal: npm run test:e2e
 const BASE = process.env.E2E_URL ?? "http://localhost:5173";
@@ -16,6 +17,7 @@ const PAST = addDays(today, -46);
 let pass = 0, fail = 0;
 const ok = (cond, name, extra = "") => { cond ? pass++ : fail++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${cond ? "" : "  " + extra}`); };
 
+const mock = await startMock(); // food pictures
 const browser = await chromium.launch({ channel: "chrome" });
 const ctx = await browser.newContext({ ...devices["iPhone 14"], reducedMotion: "reduce" });
 const page = await ctx.newPage();
@@ -178,4 +180,5 @@ ok(overflow <= 0, "no horizontal scrolling on a phone", `overflow ${overflow}px`
 ok(problems.length === 0, "no console or page errors", problems.join(" | "));
 console.log(`\n${pass} passed, ${fail} failed`);
 await browser.close();
+mock.close();
 process.exit(fail ? 1 : 0);

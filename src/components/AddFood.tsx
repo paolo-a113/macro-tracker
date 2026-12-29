@@ -5,6 +5,7 @@ import { fmt } from "../format.ts";
 import type { Food } from "../types.ts";
 import { FoodForm, Stepper, emptyFood, parseFood } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
+import { FoodSprite } from "./FoodSprite.tsx";
 import { Sheet } from "./Sheet.tsx";
 
 type Tab = "mine" | "new" | "quick";
@@ -28,6 +29,7 @@ function Picked(props: { food: Food; onBack: () => void; onAdd: (servings: numbe
       <button className="link" onClick={props.onBack}>
         <ChevronLeft /> Back to results
       </button>
+      <FoodSprite foodId={f.id} spriteId={f.sprite_id} big />
       <h3>
         {f.name}
         {f.brand && <span className="muted"> · {f.brand}</span>}
@@ -146,6 +148,7 @@ export function AddFood(props: { date: string; onClose: () => void; onChanged: (
           <ul className="list">
             {foods?.map((f) => (
               <li key={f.id}>
+                <FoodSprite foodId={f.id} spriteId={f.sprite_id} />
                 <button className="row-main" onClick={() => { setPicked(f); setFlash(""); }}>
                   <span className="name">
                     {f.name}

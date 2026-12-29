@@ -6,7 +6,7 @@ import { decodeDataUrl, storePhoto } from "./photos.ts";
 import { rankFoods } from "./rank.ts";
 
 const DEFAULT_BASE = "https://api.llmgateway.io/v1";
-const DEFAULT_MODEL = "gpt-4o-mini";
+const DEFAULT_MODEL = "claude-haiku-5-5";
 const DEFAULT_DAILY_CAP = 60;
 const MAX_ITEMS = 20;
 const MAX_IMAGES = 4;
@@ -53,6 +53,7 @@ function fromLibrary(food: Food, servings: number): ParsedItem {
     fat_g: food.fat_g,
     source: "library",
     food_id: food.id,
+    sprite_id: food.sprite_id,
     barcode: food.barcode,
     assumptions: "",
     warning: "",
@@ -133,11 +134,14 @@ Reply with ONLY a JSON object: {"items":[...],"message":"..."} where each item i
 Rules:
 - kcal and macros are PER SERVING. "servings" is how many servings were eaten. Example: two eggs -> serving "1 large egg", servings 2.
 - A nutrition label photo: read the exact numbers per serving as printed (use the per-serving column), source "label", and use the printed serving size as "serving". If a number is unreadable, say so in "message" and estimate only that field.
+- MY FOODS is only a lookup table of saved numbers. It is NOT what the user ate: never add a food from it unless the description or photos show that food was eaten.
 - If an item is the same food as one in MY FOODS, use it: source "library", its food_id, its exact numbers, and set "servings" for the amount eaten (for example 0.5 if the user ate half). Never use "library" for a food that is not in that list.
 - Everything else is an estimate: source "estimate", and in "assumptions" state the portion and preparation you assumed, briefly (for example "~150 g cooked rice, 1 tbsp oil"). Use typical portions, and do not under-estimate oils, sauces and drinks.
+- Count cooking fat and add-ons the user mentions ("in butter", "with mayo"): either include them in that item's numbers, or list them as their own item, never both.
 - List each distinct food as its own item. Do not invent foods that are not there.
 - If there is no food in the photos or text, return {"items":[],"message":"<why, briefly>"}.
-- "message" is optional. Use it for anything the user should know: an unreadable label, an assumption that matters.
+- "message" must be "" unless the user has to act: part of a label is unreadable, or something they mentioned could not be logged. One short sentence. Never use it to describe your estimates, sources or what you changed; the app already shows those.
+- Names are short and plain ("Scrambled eggs"). If a label does not show the product name, name it by what it appears to be ("Granola"), or "Packaged food".
 - If PREVIOUS ITEMS are given, the user wants them changed per INSTRUCTION. Return the FULL updated list and keep unchanged items exactly as they were.
 - No commentary outside the JSON.`;
 
@@ -166,32 +170,23 @@ export function buildUserText(text: string, library: Food[], resolved: ParsedIte
 
 async function callModel(env: Env, text: string, images: string[]): Promise<unknown> {
   const base = (env.LLM_BASE_URL || DEFAULT_BASE).replace(/\/$/, "");
-  const body: Record<string, unknown> = {
+  // Only settings every model accepts: Claude Haiku 5.5 takes neither temperature nor response_format.
+  const body = {
     model: env.LLM_MODEL || DEFAULT_MODEL,
-    temperature: 0.2,
-    max_tokens: 1800,
-    response_format: { type: "json_object" },
+    max_tokens: 4000,
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: [{ type: "text", text }, ...images.map((url) => ({ type: "image_url", image_url: { url } }))] },
     ],
   };
-  const post = () =>
-    fetch(`${base}/chat/completions`, {
+  let res: Response;
+  try {
+    res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${env.LLM_API_KEY}` },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(50_000),
     });
-
-  let res: Response;
-  try {
-    res = await post();
-    // Some models reject response_format; the prompt already demands JSON, so retry without it.
-    if (res.status === 400) {
-      delete body.response_format;
-      res = await post();
-    }
   } catch {
     throw new HttpError(502, "Couldn't reach the AI service. Try again.");
   }
@@ -212,25 +207,38 @@ async function callModel(env: Env, text: string, images: string[]): Promise<unkn
   }
 }
 
-function dailyCap(env: Env): number {
-  const n = Number(env.AI_DAILY_CAP);
-  return env.AI_DAILY_CAP !== undefined && env.AI_DAILY_CAP !== "" && Number.isFinite(n) && n >= 0 ? n : DEFAULT_DAILY_CAP;
+function capOf(setting: string | undefined, fallback: number): number {
+  const n = Number(setting);
+  return setting !== undefined && setting !== "" && Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function takeAiSlot(env: Env, db: D1Database) {
-  const cap = dailyCap(env);
+/** Counts one paid call against today's limit for its kind. Everything that costs money goes through here. */
+export async function takeSlot(db: D1Database, kind: "text" | "sprites", setting: string | undefined, fallback: number, message: string) {
+  const cap = capOf(setting, fallback);
   const row = await db
     .prepare("insert into ai_usage (day, count) values (?1, 1) on conflict(day) do update set count = count + 1 returning count")
-    .bind(today())
+    .bind(kind === "text" ? today() : `${today()}:${kind}`)
     .first<{ count: number }>();
-  if ((row?.count ?? 1) > cap) throw new HttpError(429, `Daily AI limit reached (${cap}). Add foods manually, or try again tomorrow.`);
+  if ((row?.count ?? 1) > cap) throw new HttpError(429, `${message} (${cap}). Try again tomorrow.`);
 }
 
 export async function aiStatus(env: Env, db: D1Database) {
   const row = await db.prepare("select count from ai_usage where day = ?1").bind(today()).first<{ count: number }>();
-  return { ai: !!env.LLM_API_KEY, remaining: Math.max(0, dailyCap(env) - (row?.count ?? 0)) };
+  return { ai: !!env.LLM_API_KEY, remaining: Math.max(0, capOf(env.AI_DAILY_CAP, DEFAULT_DAILY_CAP) - (row?.count ?? 0)) };
+}
+
+/**
+ * The model sometimes copies a food from the MY FOODS list that the person never mentioned. With words alone to go
+ * on, a library match has to share a word with them; otherwise it is dropped (unless it is the only answer).
+ */
+export function dropUnmentioned(items: ParsedItem[], text: string): ParsedItem[] {
+  const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3);
+  const said = words(text);
+  const mentioned = (i: ParsedItem) => words(`${i.name} ${i.brand}`).some((w) => said.some((t) => t.startsWith(w.slice(0, 4)) || w.startsWith(t.slice(0, 4))));
+  const kept = items.filter((i) => i.source !== "library" || mentioned(i));
+  return kept.length > 0 ? kept : items;
 }
 
 // ---------- the whole flow ----------
@@ -283,9 +291,10 @@ export async function parseFood(env: Env, db: D1Database, input: ParseInput): Pr
     }
     messages.push("AI logging isn't set up yet, so I only used the barcode.");
   } else if (needAi) {
-    await takeAiSlot(env, db);
+    await takeSlot(db, "text", env.AI_DAILY_CAP, DEFAULT_DAILY_CAP, "Daily AI limit reached");
     const raw = (await callModel(env, buildUserText(text, libraryContext(foods, text), resolved, input.previous, aiImages.length), input.previous ? [] : aiImages)) as { message?: unknown };
     aiItems = cleanItems(raw, library, input.previous ?? []);
+    if (!input.previous && aiImages.length === 0) aiItems = dropUnmentioned(aiItems, text);
     if (typeof raw?.message === "string" && raw.message.trim()) messages.push(raw.message.trim().slice(0, 300));
 
     // A barcode the database did not know belongs to whatever the label photo described.

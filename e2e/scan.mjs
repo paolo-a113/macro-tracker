@@ -120,9 +120,47 @@ try {
   ok(log.ai.length === 1 && log.ai[0].images === 1, "the photo was sent to the AI (1 image)", JSON.stringify(log.ai.map((a) => a.images)));
   await logIt();
   await page.waitForTimeout(400);
-  const thumb = page.locator("img.thumb").first();
-  ok((await thumb.count()) === 1 && (await thumb.evaluate((i) => i.complete && i.naturalWidth > 0)), "the logged entries show the photo as a thumbnail");
+  await page.locator("ul.entries li", { hasText: "White rice" }).locator(".row-main").click();
+  const thumb = page.locator("img.ephoto").first();
+  await thumb.waitFor();
+  await page.waitForTimeout(400);
+  ok((await thumb.count()) === 1 && (await thumb.evaluate((i) => i.complete && i.naturalWidth > 0)), "opening a logged entry shows its photo");
+  await sheet().getByRole("button", { name: "Close" }).click();
+  await sheet().waitFor({ state: "detached" });
   await shot("21-day-with-photo");
+
+  // ---------- E2. food pictures ----------
+  await page.waitForFunction(() => document.querySelectorAll("ul.entries .sprite img").length === document.querySelectorAll("ul.entries li").length, null, { timeout: 15000 });
+  const entriesNow = await page.locator("ul.entries li").count();
+  ok(await page.locator("ul.entries .sprite img").evaluateAll((i) => i.every((x) => x.naturalWidth > 0)), `every logged food gets its picture (${entriesNow})`);
+  const drawn = (await mockLog()).sprites.length;
+  await page.reload();
+  await page.locator("ul.entries .sprite img").first().waitFor({ timeout: 8000 }).catch(() => {});
+  await page.locator(".tabbar").getByRole("button", { name: "My foods" }).click();
+  await page.locator("ul.list li").first().waitFor();
+  await page.waitForTimeout(1500);
+  ok((await page.locator("ul.list .sprite img").count()) >= 1, "My foods shows the same pictures");
+  const names = (await api("/api/foods?q=")).map((f) => f.name);
+  const after = (await mockLog()).sprites;
+  ok(after.length >= drawn && new Set(after.map((s) => s.prompt)).size === after.length, "no picture is ever paid for twice", `${after.length} drawings, ${names.length} foods`);
+  ok(after.every((s) => s.background === "transparent" && /flare/.test(s.model) && s.quality === "low"), "pictures use the cheap transparent setting");
+  const rice = (await api("/api/foods?q=white%20rice"))[0];
+  const twin = await post("/api/foods", { name: "White Rice", serving: "200 g", kcal: 260 });
+  const shared = await post(`/api/foods/${twin.id}/sprite`, {});
+  ok(shared.sprite_id === rice.sprite_id && (await mockLog()).sprites.length === after.length, "a food with the same name reuses the picture for free");
+  await page.locator("ul.list li", { hasText: "Grilled chicken" }).locator(".row-main").click();
+  const before = await sheet().locator(".sprite img").getAttribute("src");
+  await page.waitForTimeout(400);
+  await sheet().getByRole("button", { name: "Draw a new picture" }).click();
+  await page.waitForTimeout(1200);
+  const redrawn = await sheet().locator(".sprite img").getAttribute("src");
+  ok(redrawn !== before || (await sheet().getByText(/just drawn/).isVisible()), "a picture can be redrawn on request (or says to wait)");
+  await sheet().getByRole("button", { name: "Close" }).click();
+  await sheet().waitFor({ state: "detached" });
+  ok((await fetch(BASE + `/api/sprites/${rice.sprite_id}`)).headers.get("cache-control").includes("immutable"), "pictures are cached for good, so they load once");
+  await page.locator(".tabbar").getByRole("button", { name: "Log" }).click();
+  await page.locator(".date-label input").fill(DAY);
+  await page.waitForTimeout(500);
 
   // ---------- F. nutrition label ----------
   await page.locator("input[type=file]").setInputFiles(ICON);

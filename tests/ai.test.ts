@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildUserText, cleanItems, libraryContext, warningFor } from "../server/ai.ts";
+import { buildUserText, cleanItems, dropUnmentioned, libraryContext, warningFor } from "../server/ai.ts";
 import { decodeDataUrl } from "../server/photos.ts";
 import { HttpError } from "../server/http.ts";
 import type { Food, ParsedItem } from "../src/types.ts";
 
 const food = (id: number, name: string, extra: Partial<Food> = {}): Food => ({
-  id, name, brand: "", serving: "1 bowl", kcal: 380, protein_g: 32, carbs_g: 48, fat_g: 8, barcode: null, source: "manual", use_count: 0, last_used: null, ...extra,
+  id, name, brand: "", serving: "1 bowl", kcal: 380, protein_g: 32, carbs_g: 48, fat_g: 8, barcode: null, source: "manual", use_count: 0, last_used: null, sprite_id: null, ...extra,
 });
 const library = new Map([[7, food(7, "Protein oats")]]);
 
@@ -107,4 +107,13 @@ test("photo uploads must be small real images", () => {
   }
   const big = "data:image/jpeg;base64," + Buffer.alloc(1_600_000).toString("base64");
   assert.throws(() => decodeDataUrl(big), (e: unknown) => e instanceof HttpError && e.status === 413);
+});
+
+test("a saved food nobody mentioned is not slipped into the log", () => {
+  const item = (name: string, source: ParsedItem["source"]) => ({ name, brand: "", source }) as ParsedItem;
+  const names = (items: ParsedItem[], text: string) => dropUnmentioned(items, text).map((i) => i.name);
+  const eggs = item("Large egg", "estimate");
+  assert.deepEqual(names([eggs, item("Mocha fit frappe", "library")], "2 eggs and an oat milk latte"), ["Large egg"]);
+  assert.deepEqual(names([eggs, item("Mocha fit frappe", "library")], "2 eggs and a mocha frap"), ["Large egg", "Mocha fit frappe"]);
+  assert.deepEqual(names([item("Protein oats", "library")], "my usual"), ["Protein oats"], "the only answer is kept");
 });

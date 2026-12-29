@@ -18,7 +18,7 @@ Cloudflare Worker + D1, React + Vite, built with `@cloudflare/vite-plugin` 1.x. 
 Never use the DevPass key (`~/.devpass_env`) for this app: its terms forbid powering an application.
 
 ## Rules for the code
-- There is no sign-in (a deliberate choice). Anything that spends money must go through the daily cap (`takeAiSlot` in `server/ai.ts`);
+- There is no sign-in (a deliberate choice). Anything that spends money must go through the daily cap (`takeSlot` in `server/ai.ts`);
   never add an AI call that skips it. Barcode-only paths must stay free of AI calls.
 - Treat everything the model returns as untrusted: it goes through `cleanItems` (validates, clamps, downgrades fake sources, and replaces
   library/barcode numbers with the stored ones). Never show or save model output that skipped it.
@@ -40,4 +40,5 @@ Never use the DevPass key (`~/.devpass_env`) for this app: its terms forbid powe
 
 ## Roadmap (not built)
 Searching Open Food Facts / USDA by name, grams/cups amounts, and a feed into the fitness dashboard.
-Real-model quality (label reading, plate estimates, prompt tuning) has only been tested against a fake AI; tune it once a real key is set.
+Real-model check (Dec 2026): Haiku 5.5 read a label exactly and handled weights and corrections well; gpt-4o-mini did not. Re-test with real
+meals before changing the model or prompt. Requests send only settings every model accepts (no temperature or response_format).

@@ -5,6 +5,7 @@ import { api } from "../api.ts";
 import { addMonths, dayOfMonth, label, monthGrid, monthTitle, todayStr, weekDates, weekdayLetter } from "../dates.ts";
 import { fmt } from "../format.ts";
 import { liquid } from "../motion.tsx";
+import { FoodSprite } from "./FoodSprite.tsx";
 import type { DaySummary, Food } from "../types.ts";
 
 /** Daily totals for a range, keyed by date. Keeps the previous range on screen until the next one arrives. */
@@ -123,6 +124,7 @@ export function QuickFoods(props: { date: string; version: number; reload: () =>
       <ul className="list">
         {foods.map((f) => (
           <li key={f.id}>
+            <FoodSprite foodId={f.id} spriteId={f.sprite_id} />
             <div className="row-main">
               <span className="name">{f.name}</span>
               <span className="sub">

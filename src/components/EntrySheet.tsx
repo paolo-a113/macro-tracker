@@ -5,6 +5,7 @@ import { fmt } from "../format.ts";
 import type { Entry } from "../types.ts";
 import { FoodForm, Stepper, parseFood, toValues } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
+import { FoodSprite } from "./FoodSprite.tsx";
 import { Sheet } from "./Sheet.tsx";
 
 export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged: () => void }) {
@@ -58,6 +59,7 @@ export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged
   return (
     <Sheet title={e.name} onClose={props.onClose}>
       <div className="form">
+        {!e.photo_id && <FoodSprite foodId={e.food_id} spriteId={e.sprite_id} big />}
         {e.photo_id && <img className="ephoto" src={`/api/photos/${e.photo_id}`} alt="" onError={(ev) => (ev.currentTarget.style.display = "none")} />}
         <label>
           Servings{e.serving ? ` of ${e.serving}` : ""}

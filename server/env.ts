@@ -7,5 +7,8 @@ export interface Env {
   LLM_MODEL?: string;
   /** Max AI calls per UTC day across the whole app. The app has no sign-in, so this is the spending guard. */
   AI_DAILY_CAP?: string;
+  /** Image model for food pictures, and how many may be drawn per UTC day. */
+  SPRITE_MODEL?: string;
+  SPRITE_DAILY_CAP?: string;
   OFF_BASE_URL?: string;
 }

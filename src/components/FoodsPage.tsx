@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { Search, Sparkles } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.ts";
@@ -6,10 +6,13 @@ import { fmt } from "../format.ts";
 import type { Food } from "../types.ts";
 import { FoodForm, parseFood, toValues } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
+import { FoodSprite, rememberSprite } from "./FoodSprite.tsx";
 import { Sheet } from "./Sheet.tsx";
 
 function EditFood(props: { food: Food; onClose: () => void; onChanged: () => void }) {
   const [values, setValues] = useState<FoodValues>(toValues(props.food));
+  const [sprite, setSprite] = useState(props.food.sprite_id);
+  const [drawing, setDrawing] = useState(false);
   const [error, setError] = useState("");
 
   async function save() {
@@ -21,6 +24,23 @@ function EditFood(props: { food: Food; onClose: () => void; onChanged: () => voi
       props.onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save");
+    }
+  }
+
+  async function redraw() {
+    setDrawing(true);
+    setError("");
+    try {
+      const { sprite_id } = await api.sprite(props.food.id, true);
+      if (sprite_id) {
+        rememberSprite(props.food.id, sprite_id);
+        setSprite(sprite_id);
+        props.onChanged();
+      } else setError("It was just drawn. Wait a few seconds and try again.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not draw it");
+    } finally {
+      setDrawing(false);
     }
   }
 
@@ -38,6 +58,12 @@ function EditFood(props: { food: Food; onClose: () => void; onChanged: () => voi
   return (
     <Sheet title={props.food.name} onClose={props.onClose}>
       <div className="form">
+        <div className={`portrait ${drawing ? "breathe" : ""}`}>
+          <FoodSprite foodId={props.food.id} spriteId={sprite} big />
+          <button className="link" disabled={drawing} onClick={() => void redraw()}>
+            <Sparkles /> {drawing ? "Drawing…" : "Draw a new picture"}
+          </button>
+        </div>
         <FoodForm values={values} onChange={setValues} />
         <p className="note">Changing a food does not change what you already logged.</p>
         {error && <p className="error">{error}</p>}
@@ -88,6 +114,7 @@ export function FoodsPage() {
       {foods && foods.length > 0 && <ul className="list card">
         {foods.map((f) => (
           <li key={f.id}>
+            <FoodSprite foodId={f.id} spriteId={f.sprite_id} />
             <button className="row-main" onClick={() => setEditing(f)}>
               <span className="name">
                 {f.name}

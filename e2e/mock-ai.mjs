@@ -1,10 +1,12 @@
 // A stand-in for the AI service and Open Food Facts, so browser tests cost nothing and need no network.
 // It answers from canned rules keyed on the prompt, and records every request so tests can assert on them
 // (for example: a barcode-only log must make ZERO AI calls).
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 export const PORT = 5290;
-const log = { ai: [], off: [] };
+const log = { ai: [], off: [], sprites: [] };
+const SPRITE = readFileSync(new URL("./fixtures/sprite.webp", import.meta.url)).toString("base64");
 
 const KNOWN = {
   "4006381333931": { status: 1, product: { product_name: "Test Cola", brands: "Acme, Other", serving_size: "1 can (330 ml)", nutriments: { "energy-kcal_serving": 139, proteins_serving: 0, carbohydrates_serving: 35, fat_serving: 0 } } },
@@ -67,13 +69,17 @@ const server = createServer(async (req, res) => {
     if (/error500/i.test(prompt)) return send(500, { error: "boom" });
     return send(200, { choices: [{ message: { content: answer(prompt, images) } }] });
   }
+  if (url.pathname === "/v1/images/generations" && req.method === "POST") {
+    log.sprites.push(JSON.parse(raw));
+    return send(200, { data: [{ b64_json: SPRITE }] });
+  }
   const off = url.pathname.match(/^\/api\/v2\/product\/(\d+)\.json$/);
   if (off) {
     log.off.push(off[1]);
     return send(200, KNOWN[off[1]] ?? { status: 0 });
   }
   if (url.pathname === "/__log") return send(200, log);
-  if (url.pathname === "/__reset") { log.ai.length = 0; log.off.length = 0; return send(200, { ok: true }); }
+  if (url.pathname === "/__reset") { log.ai.length = 0; log.off.length = 0; log.sprites.length = 0; return send(200, { ok: true }); }
   send(404, { error: "not found" });
 });
 

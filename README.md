@@ -27,8 +27,14 @@ One bar at the top of the day: type what you ate, add photos, or both, then tap 
 - **Your foods win.** If you mention something already in My foods, its exact saved numbers are used, not a guess. Items with an
   exact source keep their numbers through corrections; only the amount can change.
 - Everything you log is saved to My foods, so it is one tap next time.
-- Photos are shrunk on the phone, stored in the database, shown as a thumbnail on the entry, and **deleted after 30 days**
+- Photos are shrunk on the phone, stored in the database, shown when you open the entry, and **deleted after 30 days**
   (nightly job, and on each new scan). The entry stays; only the photo goes.
+
+### Food pictures
+
+Every saved food gets a small moonlit illustration, drawn once (GPT Image 2.5 Flare, under 1 cent each), stored in the database and reused
+everywhere. Foods with the same name share one. "Draw a new picture" on a food in My foods replaces it. At most `SPRITE_DAILY_CAP` (40) are
+drawn per UTC day.
 
 ### AI setup
 
@@ -38,7 +44,7 @@ The app works without AI (search, manual entry, barcodes). To turn on describing
 npx wrangler secret put LLM_API_KEY
 ```
 
-It talks to any OpenAI-compatible chat endpoint with vision. Defaults are LLM Gateway and `gpt-4o-mini`
+It talks to any OpenAI-compatible chat endpoint with vision. Defaults are LLM Gateway and `claude-haiku-5-5`
 (`LLM_BASE_URL`, `LLM_MODEL` in `wrangler.jsonc`). A DevPass key can't be used: its terms forbid powering an app.
 
 **There is no sign-in**, so a hard cap protects the bill: at most `AI_DAILY_CAP` AI calls per UTC day (default 60) across the whole

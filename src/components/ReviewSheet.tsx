@@ -9,6 +9,7 @@ import { Num, soft, spring } from "../motion.tsx";
 import type { ParsedItem, ParseResult, Source } from "../types.ts";
 import { FoodForm, parseFood, toValues } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
+import { FoodSprite } from "./FoodSprite.tsx";
 import { Sheet } from "./Sheet.tsx";
 
 const BADGES: Record<Source, ReactNode> = {
@@ -54,6 +55,7 @@ function Row(props: { item: ParsedItem; onChange: (i: ParsedItem) => void; onRem
   return (
     <motion.li layout="position" className="ritem" {...soft} transition={spring}>
       <div className="rtop">
+        {it.food_id && <FoodSprite foodId={it.food_id} spriteId={it.sprite_id} />}
         <button className="row-main" onClick={toggle} aria-expanded={open}>
           <span className="name">
             {it.name}

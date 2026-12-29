@@ -49,6 +49,8 @@ export const api = {
   move: (ids: number[], date: string) => request<{ moved: number }>("/api/entries/move", send("POST", { ids, date })),
 
   foods: (q: string) => request<Food[]>(`/api/foods?q=${encodeURIComponent(q)}`),
+  /** Draws the food's picture if it has none (or again, on request). Null: someone else is already drawing it. */
+  sprite: (id: number, again = false) => request<{ sprite_id: string | null }>(`/api/foods/${id}/sprite`, send("POST", { again })),
   createFood: (f: NewFood) => request<Food>("/api/foods", send("POST", f)),
   updateFood: (id: number, f: Partial<NewFood>) => request<Food>(`/api/foods/${id}`, send("PATCH", f)),
   deleteFood: (id: number) => request(`/api/foods/${id}`, send("DELETE")),
