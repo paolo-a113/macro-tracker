@@ -1,7 +1,12 @@
 import type { DayData, DaySummary, Entry, Food, Macros, NewFood, ParsedItem, ParseResult } from "./types.ts";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+  let res: Response;
+  try {
+    res = await fetch(path, init);
+  } catch {
+    throw new Error(navigator.onLine ? "Couldn't reach the app. Try again." : "You're offline. This will work again once you reconnect.");
+  }
   const json = (await res.json().catch(() => ({}))) as any;
   if (!res.ok) throw new Error(json.error ?? res.statusText);
   return json as T;

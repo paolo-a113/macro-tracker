@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useState } from "react";
 import { addDays, label, nextWeekdays, todayStr } from "../dates.ts";
 import { Sheet } from "./Sheet.tsx";
@@ -55,13 +56,13 @@ export function DatesDialog(props: {
           {dates.length === 0 && <span className="muted">No dates chosen yet.</span>}
           {dates.map((d) => (
             <button key={d} className="chip on" onClick={() => toggle(d)} title="Remove">
-              {label(d)} ✕
+              {label(d)} <X />
             </button>
           ))}
         </div>
         {error && <p className="error">{error}</p>}
         <button className="primary" disabled={busy || dates.length === 0} onClick={go}>
-          {single ? "Move" : "Copy"} to {dates.length || "…"} {dates.length === 1 ? "day" : "days"}
+          {dates.length === 0 ? "Pick a day first" : `${single ? "Move" : "Copy"} to ${dates.length} ${dates.length === 1 ? "day" : "days"}`}
         </button>
       </div>
     </Sheet>

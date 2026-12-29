@@ -1,19 +1,41 @@
-import { useEffect, useState } from "react";
-import { todayStr } from "./dates.ts";
+import { NotebookPen, Salad, Settings2 } from "lucide-react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { FoodsPage } from "./components/FoodsPage.tsx";
 import { LogPage } from "./components/LogPage.tsx";
+import { Scene } from "./components/Scene.tsx";
 import { SettingsPage } from "./components/SettingsPage.tsx";
+import { MonthCalendar, QuickFoods, WeekCard } from "./components/SidePanels.tsx";
+import { todayStr } from "./dates.ts";
+import { soft, spring } from "./motion.tsx";
+import { DESKTOP, useMedia } from "./useMedia.ts";
 
 type Tab = "log" | "foods" | "settings";
-const TABS: [Tab, string][] = [
-  ["log", "Log"],
-  ["foods", "My foods"],
-  ["settings", "Settings"],
-];
+const TABS = [
+  ["log", "Log", NotebookPen],
+  ["foods", "My foods", Salad],
+  ["settings", "Settings", Settings2],
+] as const;
 
 export function App() {
   const [tab, setTab] = useState<Tab>("log");
   const [date, setDate] = useState(todayStr());
+  const [version, setVersion] = useState(0);
+  const [toast, setToast] = useState("");
+  const toastTimer = useRef<number | undefined>(undefined);
+  const desktop = useMedia(DESKTOP);
+
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  const say = useCallback((msg: string) => {
+    setToast(msg);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 3500);
+  }, []);
+  const go = (next: Tab) => {
+    setTab(next);
+    window.scrollTo(0, 0);
+  };
 
   // A phone left open overnight should land on the new today, not yesterday.
   useEffect(() => {
@@ -22,7 +44,8 @@ export function App() {
       if (document.visibilityState !== "visible") return;
       const now = todayStr();
       if (now !== last) {
-        setDate((d) => (d === last ? now : d));
+        const before = last;
+        setDate((d) => (d === before ? now : d));
         last = now;
       }
     };
@@ -31,19 +54,62 @@ export function App() {
   }, []);
 
   return (
-    <div className="app">
-      <main>
-        {tab === "log" && <LogPage date={date} setDate={setDate} onSettings={() => setTab("settings")} />}
-        {tab === "foods" && <FoodsPage />}
-        {tab === "settings" && <SettingsPage />}
-      </main>
-      <nav className="tabbar">
-        {TABS.map(([id, text]) => (
-          <button key={id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
-            {text}
-          </button>
-        ))}
-      </nav>
-    </div>
+    <MotionConfig reducedMotion="user" transition={spring}>
+      <Scene />
+      <div className="app">
+        <div className="side">
+          <div className="brand">
+            <img src="/icon.svg" alt="" />
+            <h2>Macros</h2>
+          </div>
+          <nav className="tabbar" aria-label="Main">
+            {TABS.map(([id, text, Icon]) => (
+              <button key={id} className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}>
+                {tab === id && <motion.span className="pill" layoutId="tab-pill" />}
+                <span className="in">
+                  <Icon />
+                  {text}
+                </span>
+              </button>
+            ))}
+          </nav>
+          {desktop && (
+            <MonthCalendar
+              date={date}
+              version={version}
+              onPick={(d) => {
+                setDate(d);
+                go("log");
+              }}
+            />
+          )}
+        </div>
+        <main>
+          {tab === "log" && (
+            <div className="cols">
+              <LogPage date={date} setDate={setDate} version={version} reload={reload} say={say} onSettings={() => go("settings")} />
+              {desktop && (
+                <aside className="aside stack">
+                  <QuickFoods date={date} version={version} reload={reload} say={say} />
+                  <WeekCard date={date} version={version} />
+                </aside>
+              )}
+            </div>
+          )}
+          {tab === "foods" && <FoodsPage />}
+          {tab === "settings" && <SettingsPage />}
+        </main>
+      </div>
+      {createPortal(
+        <AnimatePresence>
+          {toast && (
+            <motion.div key="toast" className="toast" role="status" {...soft}>
+              {toast}
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </MotionConfig>
   );
 }

@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Copy, MoveRight, Trash2 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../api.ts";
-import { addDays, dayOfMonth, label, todayStr, weekDates, weekdayLetter } from "../dates.ts";
-import { entryMacros, fmt, sum } from "../format.ts";
+import { addDays, dayOfMonth, daySubtitle, dayTitle, label, todayStr, weekDates, weekdayLetter } from "../dates.ts";
+import { entryMacros, fmt } from "../format.ts";
+import { Num, soft, spring } from "../motion.tsx";
 import type { DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
 import { AddFood } from "./AddFood.tsx";
 import { DatesDialog } from "./DatesDialog.tsx";
@@ -9,62 +13,97 @@ import { EntrySheet } from "./EntrySheet.tsx";
 import { LogBar } from "./LogBar.tsx";
 import { ReviewSheet } from "./ReviewSheet.tsx";
 
-function Bar(props: { label: string; value: number; target?: number; unit: string; className?: string }) {
-  const pct = props.target ? Math.min(100, (props.value / props.target) * 100) : 0;
-  // Going over a protein target is fine, so only the other bars turn red.
-  const over = props.target && props.className !== "p" ? props.value > props.target * 1.0001 : false;
+const RING = 2 * Math.PI * 64;
+
+function Ring(props: { value: number; target?: number }) {
+  const { value, target } = props;
+  const part = target ? Math.min(1, value / target) : 0;
   return (
-    <div className="bar">
-      <div className="bar-top">
-        <span>{props.label}</span>
-        <span>
-          {fmt(props.value)}
-          {props.target ? ` / ${fmt(props.target)}` : ""}
-          {props.unit}
-        </span>
+    <div className="ring">
+      <svg viewBox="0 0 144 144" aria-hidden="true">
+        <circle className="bg" cx="72" cy="72" r="64" />
+        <motion.circle
+          className={`fg ${target && value > target ? "over" : ""}`}
+          cx="72"
+          cy="72"
+          r="64"
+          strokeDasharray={RING}
+          initial={false}
+          animate={{ strokeDashoffset: RING * (1 - part), opacity: part > 0 ? 1 : 0 }}
+          transition={spring}
+        />
+      </svg>
+      <div className="ring-in">
+        <div className="big">
+          <Num value={value} />
+        </div>
+        <div className="muted">{target ? `of ${fmt(target)} kcal` : "kcal eaten"}</div>
       </div>
-      <div className="track">
-        <div className={`fill ${props.className ?? ""} ${over ? "over" : ""}`} style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+function Macro(props: { label: string; value: number; target?: number; kind: "p" | "c" | "f" }) {
+  const part = props.target ? Math.min(1, props.value / props.target) : 0;
+  return (
+    <div className={`macro ${props.kind}`}>
+      <div className="lbl">{props.label}</div>
+      <div className="val">
+        <Num value={props.value} />
+        <small>{props.target ? ` / ${fmt(props.target)}g` : "g"}</small>
       </div>
+      {props.target ? (
+        <div className="track">
+          <motion.div className="fill" initial={false} animate={{ width: `${part * 100}%` }} transition={spring} />
+        </div>
+      ) : null}
     </div>
   );
 }
 
 function Totals(props: { totals: Macros; targets: Macros | null; onSettings: () => void }) {
   const { totals: t, targets: g } = props;
-  const left = g ? g.kcal - t.kcal : null;
+  // From the rounded figures on screen, so "eaten" and "left" always add up to the target.
+  const left = g ? Math.round(g.kcal) - Math.round(t.kcal) : null;
   return (
-    <div className="card">
+    <section className="card" aria-label="Day totals">
       <div className="kcal-line">
-        <div>
-          <div className="big">{fmt(t.kcal)}</div>
-          <div className="muted">kcal eaten{g ? ` of ${fmt(g.kcal)}` : ""}</div>
-        </div>
+        <Ring value={t.kcal} target={g?.kcal} />
         {left !== null && (
           <div className={`left ${left < 0 ? "neg" : ""}`}>
-            <div className="big">{fmt(Math.abs(left))}</div>
-            <div className="muted">{left < 0 ? "over" : "left"}</div>
+            <div className="big">
+              <Num value={Math.abs(left)} />
+            </div>
+            <div className="muted">{left < 0 ? "kcal over" : "kcal left"}</div>
           </div>
         )}
       </div>
-      <Bar label="Calories" value={t.kcal} target={g?.kcal} unit="" className="kcal" />
-      <Bar label="Protein" value={t.protein_g} target={g?.protein_g} unit="g" className="p" />
-      <Bar label="Carbs" value={t.carbs_g} target={g?.carbs_g} unit="g" className="c" />
-      <Bar label="Fat" value={t.fat_g} target={g?.fat_g} unit="g" className="f" />
+      <div className="macros">
+        <Macro label="Protein" value={t.protein_g} target={g?.protein_g} kind="p" />
+        <Macro label="Carbs" value={t.carbs_g} target={g?.carbs_g} kind="c" />
+        <Macro label="Fat" value={t.fat_g} target={g?.fat_g} kind="f" />
+      </div>
       {!g && (
         <p className="note">
           No targets for this day. <button className="link" onClick={props.onSettings}>Set targets</button>
         </p>
       )}
-    </div>
+    </section>
   );
 }
 
-export function LogPage(props: { date: string; setDate: (d: string) => void; onSettings: () => void }) {
-  const { date, setDate } = props;
+export function LogPage(props: {
+  date: string;
+  setDate: (d: string) => void;
+  /** Goes up whenever anything is logged or changed, here or in the side panels. */
+  version: number;
+  reload: () => void;
+  say: (msg: string) => void;
+  onSettings: () => void;
+}) {
+  const { date, setDate, version, reload, say } = props;
   const [day, setDay] = useState<DayData | null>(null);
   const [week, setWeek] = useState<Map<string, DaySummary>>(new Map());
-  const [version, setVersion] = useState(0);
   const [adding, setAdding] = useState(false);
   const [review, setReview] = useState<ParseResult | null>(null);
   const [editing, setEditing] = useState<Entry | null>(null);
@@ -72,16 +111,7 @@ export function LogPage(props: { date: string; setDate: (d: string) => void; onS
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [dialog, setDialog] = useState<"copy" | "move" | null>(null);
   const [wholeDay, setWholeDay] = useState(false);
-  const [toast, setToast] = useState("");
   const [error, setError] = useState("");
-  const toastTimer = useRef<number | undefined>(undefined);
-
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const say = (msg: string) => {
-    setToast(msg);
-    window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(""), 3500);
-  };
 
   useEffect(() => {
     let cancelled = false;
@@ -158,23 +188,36 @@ export function LogPage(props: { date: string; setDate: (d: string) => void; onS
 
   const today = todayStr();
   return (
-    <div className="page">
-      <div className="datebar">
-        <button className="icon" aria-label="Previous day" onClick={() => setDate(addDays(date, -1))}>
-          ‹
-        </button>
+    <motion.div className="stack" {...soft} transition={spring}>
+      <header className="datebar">
         <label className="date-label">
-          <span>{label(date)}</span>
-          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Pick a day" />
+          <span>{dayTitle(date)}</span>
+          <small>{daySubtitle(date)}</small>
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => e.target.value && setDate(e.target.value)}
+            onClick={(e) => {
+              try {
+                e.currentTarget.showPicker();
+              } catch {
+                // Older browsers open the picker on their own.
+              }
+            }}
+            aria-label="Pick a day"
+          />
         </label>
-        <button className="icon" aria-label="Next day" onClick={() => setDate(addDays(date, 1))}>
-          ›
+        <button className="round" aria-label="Previous day" onClick={() => setDate(addDays(date, -1))}>
+          <ChevronLeft />
         </button>
-      </div>
+        <button className="round" aria-label="Next day" onClick={() => setDate(addDays(date, 1))}>
+          <ChevronRight />
+        </button>
+      </header>
 
       <div className="week">
         {weekDates(date).map((d) => (
-          <button key={d} className={`${d === date ? "sel" : ""} ${d === today ? "today" : ""}`} onClick={() => setDate(d)}>
+          <button key={d} className={`${d === date ? "sel" : ""} ${d === today ? "today" : ""}`} aria-label={`${label(d)}${week.has(d) ? ", logged" : ""}`} aria-pressed={d === date} onClick={() => setDate(d)}>
             <span className="wd">{weekdayLetter(d)}</span>
             <span className="dn">{dayOfMonth(d)}</span>
             <span className={`dot ${week.has(d) ? "on" : ""}`} />
@@ -187,86 +230,103 @@ export function LogPage(props: { date: string; setDate: (d: string) => void; onS
         </button>
       )}
 
-      {error && <p className="error">{error}</p>}
+      {error && <p className="card error">{error}</p>}
       {day && <Totals totals={day.totals} targets={day.targets} onSettings={props.onSettings} />}
 
       <LogBar onResult={setReview} onManual={() => setAdding(true)} />
 
-      <div className="list-head">
-        <h3>{entries.length === 0 ? "Nothing logged yet" : `Logged · ${entries.length}`}</h3>
-        {!selecting ? (
-          <span className="tools">
-            <button className="link" disabled={entries.length === 0} onClick={() => setSelecting(true)}>
-              Select
-            </button>
-            <button className="link" disabled={entries.length === 0} onClick={copyWholeDay}>
-              Copy day to…
-            </button>
-          </span>
-        ) : (
-          <span className="tools">
-            <button className="link" onClick={() => setSelected(new Set(entries.map((e) => e.id)))}>
-              All
-            </button>
-            <button className="link" onClick={stopSelecting}>
-              Cancel
-            </button>
-          </span>
-        )}
-      </div>
-
-      <ul className="entries">
-        {entries.map((e) => {
-          const m = entryMacros(e);
-          return (
-            <li key={e.id}>
-              {selecting && <input type="checkbox" checked={selected.has(e.id)} onChange={() => toggle(e.id)} aria-label={`Select ${e.name}`} />}
-              {e.photo_id && <img className="thumb" src={`/api/photos/${e.photo_id}`} alt="" loading="lazy" onError={(ev) => (ev.currentTarget.style.display = "none")} />}
-              <button className="row-main" onClick={() => (selecting ? toggle(e.id) : setEditing(e))}>
-                <span className="name">{e.name}</span>
-                <span className="sub">
-                  {fmt(e.servings, 2)} × {e.serving || "serving"} · P {fmt(m.protein_g)} C {fmt(m.carbs_g)} F {fmt(m.fat_g)}
+      {day && (
+        <motion.section key={day.date} className="card" aria-label="Logged food" {...soft} transition={spring}>
+          <div className="list-head">
+            <h3>{entries.length === 0 ? "Nothing logged yet" : `Logged · ${entries.length}`}</h3>
+            {entries.length > 0 &&
+              (!selecting ? (
+                <span className="tools">
+                  <button className="link" onClick={() => setSelecting(true)}>
+                    Select
+                  </button>
+                  <button className="link" onClick={copyWholeDay}>
+                    Copy day to…
+                  </button>
                 </span>
-                {e.note && <span className="note-line">{e.note}</span>}
+              ) : (
+                <span className="tools">
+                  <button className="link" onClick={() => setSelected(new Set(entries.map((e) => e.id)))}>
+                    All
+                  </button>
+                  <button className="link" onClick={stopSelecting}>
+                    Cancel
+                  </button>
+                </span>
+              ))}
+          </div>
+          {entries.length === 0 && <p className="note">Type it, snap it, or pick one of your foods.</p>}
+
+          <ul className="entries">
+            <AnimatePresence initial={false}>
+              {entries.map((e) => {
+                const m = entryMacros(e);
+                return (
+                  <motion.li key={e.id} layout="position" {...soft} transition={spring}>
+                    {selecting && <input type="checkbox" checked={selected.has(e.id)} onChange={() => toggle(e.id)} aria-label={`Select ${e.name}`} />}
+                    {e.photo_id && <img className="thumb" src={`/api/photos/${e.photo_id}`} alt="" loading="lazy" onError={(ev) => (ev.currentTarget.style.display = "none")} />}
+                    <button className="row-main" onClick={() => (selecting ? toggle(e.id) : setEditing(e))}>
+                      <span className="name">{e.name}</span>
+                      <span className="sub">
+                        {e.servings === 1 && e.serving ? e.serving : `${fmt(e.servings, 2)} × ${e.serving || "serving"}`} · <span className="pcf">P {fmt(m.protein_g)} C {fmt(m.carbs_g)} F {fmt(m.fat_g)}</span>
+                      </span>
+                      {e.note && <span className="note-line">{e.note}</span>}
+                    </button>
+                    <span className="kcal">
+                      <Num value={m.kcal} />
+                    </span>
+                  </motion.li>
+                );
+              })}
+            </AnimatePresence>
+          </ul>
+        </motion.section>
+      )}
+
+      {createPortal(
+        <AnimatePresence>
+          {selecting && (
+            <motion.div key="actions" className="actionbar" {...soft} transition={spring}>
+              <span>{selected.size} selected</span>
+              <button className="secondary" disabled={selected.size === 0} onClick={() => setDialog("copy")}>
+                <Copy /> Copy to…
               </button>
-              <span className="kcal">{fmt(m.kcal)}</span>
-            </li>
-          );
-        })}
-      </ul>
-
-      {selecting && (
-        <div className="actionbar">
-          <span>{selected.size} selected</span>
-          <button className="secondary" disabled={selected.size === 0} onClick={() => setDialog("copy")}>
-            Copy to…
-          </button>
-          <button className="secondary" disabled={selected.size === 0} onClick={() => setDialog("move")}>
-            Move to…
-          </button>
-          <button className="danger-sm" disabled={selected.size === 0} onClick={deleteSelected}>
-            Delete
-          </button>
-        </div>
+              <button className="secondary" disabled={selected.size === 0} onClick={() => setDialog("move")}>
+                <MoveRight /> Move to…
+              </button>
+              <button className="danger" aria-label="Delete" disabled={selected.size === 0} onClick={deleteSelected}>
+                <Trash2 />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
       )}
 
-      {toast && <div className="toast">{toast}</div>}
-      {review && <ReviewSheet date={date} initial={review} onClose={() => setReview(null)} onLogged={reload} />}
-      {adding && <AddFood date={date} onClose={() => setAdding(false)} onChanged={reload} />}
-      {editing && <EntrySheet key={editing.id} entry={editing} onClose={() => setEditing(null)} onChanged={reload} />}
-      {dialog && (
-        <DatesDialog
-          mode={dialog}
-          count={selected.size}
-          baseDate={date}
-          onCancel={() => {
-            setDialog(null);
-            if (wholeDay) stopSelecting();
-            setWholeDay(false);
-          }}
-          onConfirm={confirmDialog}
-        />
-      )}
-    </div>
+      <AnimatePresence>
+        {review && <ReviewSheet key="review" date={date} initial={review} onClose={() => setReview(null)} onLogged={reload} />}
+        {adding && <AddFood key="add" date={date} onClose={() => setAdding(false)} onChanged={reload} />}
+        {editing && <EntrySheet key={`entry-${editing.id}`} entry={editing} onClose={() => setEditing(null)} onChanged={reload} />}
+        {dialog && (
+          <DatesDialog
+            key="dates"
+            mode={dialog}
+            count={selected.size}
+            baseDate={date}
+            onCancel={() => {
+              setDialog(null);
+              if (wholeDay) stopSelecting();
+              setWholeDay(false);
+            }}
+            onConfirm={confirmDialog}
+          />
+        )}
+      </AnimatePresence>
+    </motion.div>
   );
 }

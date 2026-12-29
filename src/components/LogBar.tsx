@@ -1,32 +1,57 @@
+import { ArrowUp, Camera, LoaderCircle, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { prepareImage } from "../image.ts";
 import type { Prepared } from "../image.ts";
+import { soft, spring } from "../motion.tsx";
 import type { ParseResult } from "../types.ts";
 
 const MAX_PHOTOS = 4;
 
 export function LogBar(props: { onResult: (r: ParseResult) => void; onManual: () => void }) {
   const [text, setText] = useState("");
-  const [photos, setPhotos] = useState<Prepared[]>([]);
+  const [photos, setPhotos] = useState<(Prepared & { key: number })[]>([]);
+  const [dragging, setDragging] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState<{ ai: boolean; remaining: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const nextKey = useRef(0);
+  const card = useRef<HTMLElement>(null);
+
+  // Photos make this card taller; keep the send button clear of the floating tab bar.
+  useEffect(() => {
+    if (photos.length > 0) card.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [photos.length]);
 
   useEffect(() => {
     api.config().then(setStatus, () => setStatus(null));
   }, [busy]);
 
-  async function onFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
+  // Pasting a copied photo anywhere on the page adds it, unless a dialog is open.
+  const addFiles = useRef(onFiles);
+  addFiles.current = onFiles;
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+      if (files.length === 0 || document.querySelector("[role=dialog]")) return;
+      e.preventDefault();
+      void addFiles.current(files);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+
+  async function onFiles(files: File[]) {
+    if (files.length === 0 || busy || preparing) return;
     setError("");
     setPreparing(true);
     try {
       const room = MAX_PHOTOS - photos.length;
-      const next: Prepared[] = [];
-      for (const file of [...files].slice(0, room)) next.push(await prepareImage(file));
+      const next: (Prepared & { key: number })[] = [];
+      for (const file of files.slice(0, room)) next.push({ ...(await prepareImage(file)), key: nextKey.current++ });
       setPhotos((p) => [...p, ...next]);
       if (files.length > room) setError(`Up to ${MAX_PHOTOS} photos at a time.`);
     } catch {
@@ -59,24 +84,40 @@ export function LogBar(props: { onResult: (r: ParseResult) => void; onManual: ()
 
   const ready = !!text.trim() || photos.length > 0;
   return (
-    <div className="logbar">
+    <section
+      ref={card}
+      className={`card logbar ${dragging ? "drag" : ""}`}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        void onFiles([...e.dataTransfer.files].filter((f) => f.type.startsWith("image/")));
+      }}
+    >
       {photos.length > 0 && (
         <div className="thumbs">
+          <AnimatePresence initial={true} mode="popLayout">
           {photos.map((p, i) => (
-            <div key={i} className="thumb-wrap">
+            <motion.div key={p.key} className="thumb-wrap" {...soft} transition={spring}>
               <img src={p.dataUrl} alt={`Photo ${i + 1}`} />
-              {p.barcode && <span className="bc">▮▯ {p.barcode}</span>}
+              {p.barcode && <span className="bc">{p.barcode}</span>}
               <button aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos(photos.filter((_, j) => j !== i))}>
-                ✕
+                <X />
               </button>
-            </div>
+            </motion.div>
           ))}
+          </AnimatePresence>
         </div>
       )}
       <div className="logrow">
-        <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => onFiles(e.target.files)} aria-label="Add photos" />
+        <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => void onFiles([...(e.target.files ?? [])])} aria-label="Add photos" />
         <button className="cam" aria-label="Take or choose photos" disabled={busy || photos.length >= MAX_PHOTOS} onClick={() => fileInput.current?.click()}>
-          📷
+          <Camera />
         </button>
         <input
           className="logtext"
@@ -89,11 +130,11 @@ export function LogBar(props: { onResult: (r: ParseResult) => void; onManual: ()
           aria-label="Describe what you ate"
         />
         <button className="send" aria-label="Send" disabled={!ready || busy || preparing} onClick={() => void send()}>
-          {busy || preparing ? "…" : "➤"}
+          {busy || preparing ? <LoaderCircle className="breathe" /> : <ArrowUp />}
         </button>
       </div>
-      {preparing && <p className="note">Reading photos…</p>}
-      {busy && <p className="note">Working it out… this can take a few seconds.</p>}
+      {preparing && <p className="note breathe">Reading photos…</p>}
+      {busy && <p className="note breathe">Working it out… this can take a few seconds.</p>}
       {error && (
         <p className="error">
           {error}{" "}
@@ -107,6 +148,6 @@ export function LogBar(props: { onResult: (r: ParseResult) => void; onManual: ()
       <button className="link manual" onClick={props.onManual}>
         Search my foods or enter manually
       </button>
-    </div>
+    </section>
   );
 }

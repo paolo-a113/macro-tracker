@@ -1,3 +1,4 @@
+import { Minus, Plus } from "lucide-react";
 import type { NewFood } from "../types.ts";
 
 export interface FoodValues {
@@ -93,11 +94,11 @@ export function Stepper(props: { value: string; onChange: (v: string) => void })
   return (
     <div className="stepper">
       <button type="button" onClick={() => bump(-0.5)} aria-label="Fewer servings">
-        −
+        <Minus />
       </button>
       <input inputMode="decimal" value={props.value} onChange={(e) => props.onChange(e.target.value)} aria-label="Servings" />
       <button type="button" onClick={() => bump(0.5)} aria-label="More servings">
-        +
+        <Plus />
       </button>
     </div>
   );

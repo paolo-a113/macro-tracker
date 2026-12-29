@@ -29,6 +29,13 @@ Never use the DevPass key (`~/.devpass_env`) for this app: its terms forbid powe
 - Migrations are append-only. Remote database changes need `npm run db:migrate:remote`.
 - Validate every input with the helpers in `server/http.ts` and return 4xx, never 500, for bad input.
 
+## Design rules
+- Colours, radii, shadows and fonts are tokens at the top of `src/styles.css`; use them, never raw grays or pure black. Light only.
+- Lavender (`--lavender`) is for fills with `--on-lavender` text; for text and links use `--lavender-deep`. `npm run test:look` measures contrast.
+- Buttons and chips are pills, cards are 24px/28px, icons are Lucide at stroke 1.5 (no emoji), motion is `spring`/`soft` from `src/motion.tsx`.
+- Sheets, toasts and fixed bars must be portaled to `body`: an animated or blurred parent breaks `position: fixed`.
+- After changing `public/icon.svg`, run `node scripts/make-icons.mjs`.
+
 ## Roadmap (not built)
 Searching Open Food Facts / USDA by name, grams/cups amounts, and a feed into the fitness dashboard.
 Real-model quality (label reading, plate estimates, prompt tuning) has only been tested against a fake AI; tune it once a real key is set.

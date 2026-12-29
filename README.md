@@ -47,6 +47,15 @@ app. Barcode-only logs don't count. Anyone with the URL can still read and edit 
 Not built yet: a direct feed into the fitness dashboard (CSV export only for now), searching Open Food Facts by name, and amounts in
 grams or cups (you log servings).
 
+## Design
+
+A cozy, light look: cream background, lavender primary, plum text, sage/butter/blush accents, Fraunces headings and Nunito for
+everything else (both bundled). One column with a floating tab bar on phones; from 1100px wide it adds a month calendar on the left and
+"Your usuals" plus a week summary on the right, and photos can be dropped or pasted. Animations are one 400ms spring and switch off with
+the system's reduce-motion setting.
+
+It installs as an app (cream launch screens for iPhone) and opens offline; logging and reading your food still need a connection.
+
 ## Run locally
 
 ```
@@ -59,6 +68,9 @@ npm run dev                # http://localhost:5173
 Checks: `npm run build` (typecheck + build), `npm test` (unit tests), and `npm run test:e2e` (drives the real UI in Chrome at
 iPhone size against a fake AI and fake Open Food Facts in `e2e/mock-ai.mjs`, so it costs nothing; needs the dev server running on
 an **empty** local database with `.dev.vars` copied from the example, and refuses non-localhost URLs).
+
+`npm run test:look` checks the design on phone, tablet and desktop sizes (real text contrast, tap sizes, overflow, animations; set
+`SHOTS=<folder>` for screenshots) under the same conditions. `npm run test:offline` checks a production build: see the top of `e2e/offline.mjs`.
 
 ## Deploy (Cloudflare Workers + D1)
 
@@ -81,4 +93,5 @@ On iPhone: open the site in Safari → Share → Add to Home Screen.
   `off.ts` Open Food Facts, `photos.ts` photo storage and the 30-day purge)
 - `src/` React UI (`components/LogPage.tsx` is the day view; `LogBar.tsx` + `ReviewSheet.tsx` are the describe/photo flow; `image.ts` resizes photos and reads barcodes)
 - `migrations/` D1 schema. Add a new numbered file for any schema change; never edit an applied one.
+- `public/sw.js` offline shell; it never caches `/api`
 - `tests/` unit tests, `e2e/` browser tests and the fake AI, `scripts/make-icons.mjs` regenerates the app icons

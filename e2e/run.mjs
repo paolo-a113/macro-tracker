@@ -17,7 +17,7 @@ let pass = 0, fail = 0;
 const ok = (cond, name, extra = "") => { cond ? pass++ : fail++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${cond ? "" : "  " + extra}`); };
 
 const browser = await chromium.launch({ channel: "chrome" });
-const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+const ctx = await browser.newContext({ ...devices["iPhone 14"], reducedMotion: "reduce" });
 const page = await ctx.newPage();
 const problems = [];
 page.on("pageerror", (e) => problems.push("pageerror: " + e.message));

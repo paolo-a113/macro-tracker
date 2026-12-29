@@ -1,6 +1,9 @@
+import { Search } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { fmt } from "../format.ts";
+import { soft, spring } from "../motion.tsx";
 import type { Food } from "../types.ts";
 import { FoodForm, parseFood, toValues } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
@@ -75,13 +78,16 @@ export function FoodsPage() {
   }, [q, version]);
 
   return (
-    <div className="page">
-      <h2 className="title">My foods</h2>
-      <input className="search" type="search" placeholder="Search your foods" value={q} onChange={(e) => setQ(e.target.value)} />
+    <motion.div className="stack narrow" {...soft} transition={spring}>
+      <h1 className="title">My foods</h1>
+      <div className="search-wrap">
+        <Search />
+        <input className="search" type="search" placeholder="Search your foods" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
       {error && <p className="error">{error}</p>}
-      {foods && foods.length === 0 && <p className="muted pad">{q ? "No matches." : "Foods you add while logging show up here."}</p>}
-      <ul className="list card">
-        {foods?.map((f) => (
+      {foods && foods.length === 0 && <p className="card muted">{q ? "No matches." : "Foods you add while logging show up here."}</p>}
+      {foods && foods.length > 0 && <ul className="list card">
+        {foods.map((f) => (
           <li key={f.id}>
             <button className="row-main" onClick={() => setEditing(f)}>
               <span className="name">
@@ -89,14 +95,14 @@ export function FoodsPage() {
                 {f.brand && <span className="muted"> · {f.brand}</span>}
               </span>
               <span className="sub">
-                {f.serving || "serving"} · P {fmt(f.protein_g)} C {fmt(f.carbs_g)} F {fmt(f.fat_g)} · logged {f.use_count}×
+                {f.serving || "serving"} · <span className="pcf">P {fmt(f.protein_g)} C {fmt(f.carbs_g)} F {fmt(f.fat_g)}</span> · logged {f.use_count}×
               </span>
             </button>
             <span className="kcal">{fmt(f.kcal)}</span>
           </li>
         ))}
-      </ul>
-      {editing && <EditFood key={editing.id} food={editing} onClose={() => setEditing(null)} onChanged={reload} />}
-    </div>
+      </ul>}
+      <AnimatePresence>{editing && <EditFood key={editing.id} food={editing} onClose={() => setEditing(null)} onChanged={reload} />}</AnimatePresence>
+    </motion.div>
   );
 }

@@ -1,7 +1,10 @@
+import { Download } from "lucide-react";
+import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { addDays, todayStr } from "../dates.ts";
 import { fmt } from "../format.ts";
+import { soft, spring } from "../motion.tsx";
 import type { Macros } from "../types.ts";
 
 const FIELDS = [
@@ -45,8 +48,8 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="page">
-      <h2 className="title">Settings</h2>
+    <motion.div className="stack narrow" {...soft} transition={spring}>
+      <h1 className="title">Settings</h1>
       <div className="card form">
         <h3>Daily targets</h3>
         <div className="row4">
@@ -77,7 +80,7 @@ export function SettingsPage() {
       </div>
 
       <div className="card form">
-        <h3>Export daily totals (CSV)</h3>
+        <h3>Export daily totals</h3>
         <p className="note">Date, calories, protein, carbs, fat per logged day. The same shape your fitness dashboard imports.</p>
         <div className="row2">
           <label>
@@ -90,10 +93,9 @@ export function SettingsPage() {
           </label>
         </div>
         <a className="button secondary" href={`/api/export.csv?from=${exportFrom}&to=${exportTo}`} download>
-          Download CSV
+          <Download /> Download CSV
         </a>
       </div>
-
-    </div>
+    </motion.div>
   );
 }

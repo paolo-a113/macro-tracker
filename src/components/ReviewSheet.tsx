@@ -1,18 +1,33 @@
+import { Barcode, Heart, Minus, Pencil, Plus, ScanText, Sparkles, TriangleAlert, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { api } from "../api.ts";
+import { label } from "../dates.ts";
 import { fmt } from "../format.ts";
+import { Num, soft, spring } from "../motion.tsx";
 import type { ParsedItem, ParseResult, Source } from "../types.ts";
 import { FoodForm, parseFood, toValues } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
 import { Sheet } from "./Sheet.tsx";
 
-const BADGES: Record<Source, string> = {
-  library: "✅ My foods",
-  label: "✅ Label",
-  barcode: "🏷️ Database",
-  estimate: "🤖 Estimate",
-  manual: "✏️ Edited",
+const BADGES: Record<Source, ReactNode> = {
+  library: <><Heart /> My foods</>,
+  label: <><ScanText /> Label</>,
+  barcode: <><Barcode /> Database</>,
+  estimate: <><Sparkles /> Estimate</>,
+  manual: <><Pencil /> Edited</>,
 };
+
+/** Stable keys for a list the AI can replace wholesale: the name, plus a count for repeats. */
+function withKeys(items: ParsedItem[]) {
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const n = seen.get(item.name) ?? 0;
+    seen.set(item.name, n + 1);
+    return { item, key: `${item.name}#${n}` };
+  });
+}
 
 function Row(props: { item: ParsedItem; onChange: (i: ParsedItem) => void; onRemove: () => void }) {
   const { item: it } = props;
@@ -20,6 +35,13 @@ function Row(props: { item: ParsedItem; onChange: (i: ParsedItem) => void; onRem
   const [values, setValues] = useState<FoodValues>(toValues({ ...it, name: it.name }));
   const [error, setError] = useState("");
   const bump = (d: number) => props.onChange({ ...it, servings: Math.max(0.25, Math.round((it.servings + d) * 100) / 100) });
+
+  function toggle() {
+    // Start from the current numbers; typing a correction may have changed them since last time.
+    if (!open) setValues(toValues(it));
+    setError("");
+    setOpen(!open);
+  }
 
   function done() {
     const parsed = parseFood(values);
@@ -30,34 +52,36 @@ function Row(props: { item: ParsedItem; onChange: (i: ParsedItem) => void; onRem
   }
 
   return (
-    <li className="ritem">
+    <motion.li layout="position" className="ritem" {...soft} transition={spring}>
       <div className="rtop">
-        <button className="row-main" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <button className="row-main" onClick={toggle} aria-expanded={open}>
           <span className="name">
             {it.name}
             {it.brand && <span className="muted"> · {it.brand}</span>}
           </span>
           <span className="sub">
-            {it.serving || "serving"} · P {fmt(it.protein_g * it.servings)} C {fmt(it.carbs_g * it.servings)} F {fmt(it.fat_g * it.servings)}
+            {it.serving || "serving"} · <span className="pcf">P {fmt(it.protein_g * it.servings)} C {fmt(it.carbs_g * it.servings)} F {fmt(it.fat_g * it.servings)}</span>
           </span>
-          <span className={`badge ${it.source}`}>{BADGES[it.source]}</span>
         </button>
-        <div className="qty">
-          <button aria-label={`Less ${it.name}`} onClick={() => bump(-0.5)}>
-            −
-          </button>
-          <span>{fmt(it.servings, 2)}×</span>
-          <button aria-label={`More ${it.name}`} onClick={() => bump(0.5)}>
-            +
-          </button>
-        </div>
-        <span className="kcal">{fmt(it.kcal * it.servings)}</span>
+        <span className="kcal"><Num value={it.kcal * it.servings} /></span>
         <button className="x" aria-label={`Remove ${it.name}`} onClick={props.onRemove}>
-          ✕
+          <X />
         </button>
       </div>
       {it.assumptions && <div className="assume">{it.assumptions}</div>}
-      {it.warning && <div className="warn">⚠ {it.warning}</div>}
+      <div className="rbottom">
+        <span className={`badge ${it.source}`}>{BADGES[it.source]}</span>
+        <div className="qty">
+          <button aria-label={`Less ${it.name}`} onClick={() => bump(-0.5)}>
+            <Minus />
+          </button>
+          <span>{fmt(it.servings, 2)}×</span>
+          <button aria-label={`More ${it.name}`} onClick={() => bump(0.5)}>
+            <Plus />
+          </button>
+        </div>
+      </div>
+      {it.warning && <div className="warn"><TriangleAlert /> {it.warning}</div>}
       {open && (
         <div className="form redit">
           <FoodForm values={values} onChange={setValues} />
@@ -67,7 +91,7 @@ function Row(props: { item: ParsedItem; onChange: (i: ParsedItem) => void; onRem
           </button>
         </div>
       )}
-    </li>
+    </motion.li>
   );
 }
 
@@ -128,16 +152,18 @@ export function ReviewSheet(props: { date: string; initial: ParseResult; onClose
         <p className="muted pad">Nothing to add yet.</p>
       ) : (
         <ul className="rlist">
-          {items.map((it, idx) => (
-            <Row key={`${idx}-${it.name}`} item={it} onChange={(n) => setItems(items.map((x, j) => (j === idx ? n : x)))} onRemove={() => setItems(items.filter((_, j) => j !== idx))} />
+          <AnimatePresence initial={false} mode="popLayout">
+          {withKeys(items).map(({ item: it, key }, idx) => (
+            <Row key={key} item={it} onChange={(n) => setItems(items.map((x, j) => (j === idx ? n : x)))} onRemove={() => setItems(items.filter((_, j) => j !== idx))} />
           ))}
+          </AnimatePresence>
         </ul>
       )}
 
       <div className="total">
         <span>Total</span>
         <span>
-          <b>{fmt(total.kcal)} kcal</b> <span className="muted">· P {fmt(total.p)} C {fmt(total.c)} F {fmt(total.f)}</span>
+          <b><Num value={total.kcal} /> kcal</b> <span className="muted">· P {fmt(total.p)} C {fmt(total.c)} F {fmt(total.f)}</span>
         </span>
       </div>
 
@@ -146,7 +172,7 @@ export function ReviewSheet(props: { date: string; initial: ParseResult; onClose
           value={fix}
           onChange={(e) => setFix(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void refine()}
-          placeholder="Fix by typing: “toast was 2 slices”, “no butter”"
+          placeholder="Fix it: “2 slices”"
           aria-label="Fix by typing"
           maxLength={500}
         />
@@ -161,7 +187,7 @@ export function ReviewSheet(props: { date: string; initial: ParseResult; onClose
         </label>
         {error && <p className="error">{error}</p>}
         <button className="primary" disabled={busy || items.length === 0} onClick={() => void add()}>
-          {busy ? "Working…" : `Add to ${props.date}`}
+          {busy ? "Working…" : `Add to ${label(props.date).replace(/^(Today|Yesterday|Tomorrow)$/, (d) => d.toLowerCase())}`}
         </button>
       </div>
     </Sheet>

@@ -1,3 +1,4 @@
+import { Check, ChevronLeft, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { fmt } from "../format.ts";
@@ -25,7 +26,7 @@ function Picked(props: { food: Food; onBack: () => void; onAdd: (servings: numbe
   return (
     <div className="form">
       <button className="link" onClick={props.onBack}>
-        ‹ Back to results
+        <ChevronLeft /> Back to results
       </button>
       <h3>
         {f.name}
@@ -128,12 +129,15 @@ export function AddFood(props: { date: string; onClose: () => void; onChanged: (
         ))}
       </div>
 
-      {flash && <p className="flash">✓ {flash}</p>}
+      {flash && <p className="flash" role="status"><Check /> {flash}</p>}
       {error && <p className="error">{error}</p>}
 
       {tab === "mine" && !picked && (
         <>
-          <input className="search" type="search" placeholder="Search your foods" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          <div className="search-wrap">
+            <Search />
+            <input className="search" type="search" placeholder="Search your foods" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          </div>
           {foods && foods.length === 0 && (
             <p className="muted pad">
               {q ? `Nothing in your foods matches “${q}”.` : "Your library is empty."} Use <b>New food</b> to add it once, and it will be here next time.
@@ -148,12 +152,12 @@ export function AddFood(props: { date: string; onClose: () => void; onChanged: (
                     {f.brand && <span className="muted"> · {f.brand}</span>}
                   </span>
                   <span className="sub">
-                    {f.serving || "serving"} · P {fmt(f.protein_g)} C {fmt(f.carbs_g)} F {fmt(f.fat_g)}
+                    {f.serving || "serving"} · <span className="pcf">P {fmt(f.protein_g)} C {fmt(f.carbs_g)} F {fmt(f.fat_g)}</span>
                   </span>
                 </button>
                 <span className="kcal">{fmt(f.kcal)}</span>
                 <button className="plus" aria-label={`Add one serving of ${f.name}`} onClick={() => logFood(f, 1)}>
-                  +
+                  <Plus />
                 </button>
               </li>
             ))}

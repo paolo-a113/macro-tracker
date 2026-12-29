@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api.ts";
 import { fmt } from "../format.ts";
@@ -97,7 +98,7 @@ export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged
           Save
         </button>
         <button className="danger" disabled={busy} onClick={remove}>
-          Delete entry
+          <Trash2 /> Delete entry
         </button>
       </div>
     </Sheet>

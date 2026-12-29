@@ -11,9 +11,15 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "deploy": "npm run build && wrangler deploy",
-    "test:e2e": "node e2e/run.mjs && node e2e/scan.mjs"
+    "test:e2e": "node e2e/run.mjs && node e2e/scan.mjs",
+    "test:look": "node e2e/look.mjs",
+    "test:offline": "node e2e/offline.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/fraunces": "^6.0.2",
+    "@fontsource-variable/nunito": "^6.0.1",
+    "lucide-react": "^1.96.0",
+    "motion": "^15.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zxing-wasm": "^3.1.9"

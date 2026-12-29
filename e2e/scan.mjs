@@ -23,7 +23,7 @@ const ICON = new URL("../public/icon-512.png", import.meta.url).pathname;
 
 const mock = await startMock();
 const browser = await chromium.launch({ channel: "chrome" });
-const page = await (await browser.newContext({ ...devices["iPhone 14"] })).newPage();
+const page = await (await browser.newContext({ ...devices["iPhone 14"], reducedMotion: "reduce" })).newPage();
 const problems = [];
 page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
 page.on("console", (m) => m.type() === "error" && !m.text().includes("Failed to load resource") && problems.push("console: " + m.text()));
@@ -34,6 +34,7 @@ const send = () => page.getByRole("button", { name: "Send", exact: true });
 const kcalToday = async () => (await page.locator(".kcal-line .big").first().innerText()).trim();
 const rows = () => sheet().locator(".ritem");
 const totalText = async () => (await sheet().locator(".total").innerText()).replace(/\s+/g, " ");
+const closeSheet = async () => { await sheet().getByRole("button", { name: "Close" }).click(); await sheet().waitFor({ state: "detached" }); };
 const logIt = async () => { await sheet().getByRole("button", { name: /^Add to / }).click(); await sheet().waitFor({ state: "detached" }); await page.waitForTimeout(400); };
 
 try {
@@ -64,11 +65,12 @@ try {
   // ---------- B. fix it by typing and by tapping ----------
   await sheet().getByLabel("Fix by typing").fill("toast was 2 slices");
   await sheet().getByRole("button", { name: "Update" }).click();
-  await sheet().getByText("585 kcal").waitFor();
+  await sheet().locator(".total", { hasText: "585 kcal" }).waitFor();
   ok(true, "'toast was 2 slices' updates the total to 585");
   await sheet().getByLabel("Fix by typing").fill("no butter");
   await sheet().getByRole("button", { name: "Update" }).click();
-  await sheet().getByText("550 kcal").waitFor();
+  await sheet().locator(".total", { hasText: "550 kcal" }).waitFor();
+  await page.waitForTimeout(700);
   ok((await rows().count()) === 3, "'no butter' removes the butter");
   log = await mockLog();
   ok(log.ai.length === 3 && log.ai[1].images === 0 && log.ai[1].prompt.includes("PREVIOUS ITEMS:"), "corrections are text-only AI calls that carry the current list");
@@ -130,7 +132,7 @@ try {
   await rows().first().waitFor();
   ok(await sheet().locator(".badge.label").isVisible() && (await totalText()).includes("210 kcal"), "a label photo is read as exact numbers, marked ✅ Label");
   ok(await sheet().getByText("Read from the label.").isVisible() && (await sheet().locator(".warn").count()) === 0, "with the AI's note and no warning");
-  await sheet().getByRole("button", { name: "Close" }).click();
+  await closeSheet();
   await page.locator("input[type=file]").setInputFiles(ICON);
   await page.locator(".thumb-wrap img").waitFor();
   await input().fill("label misread");
@@ -138,7 +140,7 @@ try {
   await rows().first().waitFor();
   ok(await sheet().locator(".warn").isVisible(), "a label whose calories can't match its macros gets a ⚠ warning");
   await shot("22-review-warning");
-  await sheet().getByRole("button", { name: "Close" }).click();
+  await closeSheet();
 
   // ---------- G. barcode: free, exact, and no AI ----------
   await mockReset();
@@ -168,10 +170,10 @@ try {
   ok(log.ai.length === 0 && log.off.length === 0, "with no AI call and no database lookup", JSON.stringify(log));
   await sheet().getByLabel("Fix by typing").fill("double the cola");
   await sheet().getByRole("button", { name: "Update" }).click();
-  await sheet().getByText("278 kcal").waitFor();
+  await sheet().locator(".total", { hasText: "278 kcal" }).waitFor();
   const colaRow = (await rows().first().innerText());
   ok(colaRow.includes("2×") && (await totalText()).includes("278 kcal"), "fixing by typing changes the amount (2 x 139) but can't change the exact numbers (the AI said 1 kcal)", await totalText());
-  await sheet().getByRole("button", { name: "Close" }).click();
+  await closeSheet();
 
   // ---------- I. a barcode the database doesn't know ----------
   await mockReset();
@@ -183,7 +185,7 @@ try {
   ok(await sheet().getByText(/isn't in the food database/).isVisible(), "an unknown barcode says so and asks for the label");
   log = await mockLog();
   ok(JSON.stringify([...log.off].sort()) === JSON.stringify(["0012345678905", "012345678905"]), "both UPC/EAN spellings were looked up", JSON.stringify(log.off));
-  await sheet().getByRole("button", { name: "Close" }).click();
+  await closeSheet();
   const png = readFileSync(fixture("barcode-unknown.png")).toString("base64");
   const linked = await post("/api/parse", { text: "nutrition label", images: ["data:image/png;base64," + png], barcodes: [{ code: "012345678905", image: 0 }] });
   ok(linked.items[0]?.barcode === "012345678905" && linked.items[0].source === "label", "the unknown barcode is attached to the label that gets read, so next scan is instant", JSON.stringify(linked.items[0]));
@@ -198,6 +200,7 @@ try {
   await page.getByRole("button", { name: "Add it manually" }).click();
   ok(await sheet().getByText("Add food").first().isVisible(), "'Add it manually' opens the manual sheet");
   await sheet().getByRole("button", { name: "Done" }).click();
+  await sheet().waitFor({ state: "detached" });
 
   // ---------- K. limits ----------
   await input().fill("");

@@ -40,3 +40,30 @@ export function label(date: string): string {
 
 export const weekdayLetter = (date: string) => parse(date).toLocaleDateString(undefined, { weekday: "narrow" });
 export const dayOfMonth = (date: string) => parse(date).getDate();
+
+/** Big header text for a day ("Today", "Yesterday", or the weekday), with the full date underneath. */
+export function dayTitle(date: string): string {
+  const l = label(date);
+  return ["Today", "Yesterday", "Tomorrow"].includes(l) ? l : parse(date).toLocaleDateString(undefined, { weekday: "long" });
+}
+
+export function daySubtitle(date: string): string {
+  const sameYear = date.slice(0, 4) === todayStr().slice(0, 4);
+  const named = dayTitle(date) === label(date);
+  return parse(date).toLocaleDateString(undefined, { weekday: named ? "long" : undefined, month: "long", day: "numeric", year: sameYear ? undefined : "numeric" });
+}
+
+/** "2026-12-29" moved by whole months, always landing on the 1st. */
+export function addMonths(date: string, n: number): string {
+  const d = parse(date.slice(0, 8) + "01");
+  d.setMonth(d.getMonth() + n);
+  return toStr(d);
+}
+
+export const monthTitle = (date: string) => parse(date).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+
+/** The six Monday-to-Sunday weeks that cover a month. */
+export const monthGrid = (date: string) => {
+  const first = weekDates(date.slice(0, 8) + "01")[0];
+  return Array.from({ length: 42 }, (_, i) => addDays(first, i));
+};

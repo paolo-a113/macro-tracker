@@ -1,0 +1,220 @@
+// Checks the design itself, with motion ON: phone and desktop layouts, fonts, text contrast against what is really
+// painted behind it, and animations that must not block taps. Also saves screenshots when SHOTS is set.
+// Needs the dev server on a local database with the mock config (.dev.vars.example), like the other browser tests.
+import { chromium, devices } from "playwright-core";
+import { start as startMock } from "./mock-ai.mjs";
+
+const BASE = process.env.E2E_URL ?? "http://localhost:5173";
+const SHOTS = process.env.SHOTS;
+if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE)) {
+  console.error(`Refusing to run against ${BASE}: this test writes data and is for local dev servers only.`);
+  process.exit(2);
+}
+let pass = 0, fail = 0;
+const ok = (cond, name, extra = "") => { cond ? pass++ : fail++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${cond ? "" : "  " + extra}`); };
+const post = (path, body, method = "POST") => fetch(BASE + path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+const pad = (n) => String(n).padStart(2, "0");
+const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const ICON = new URL("../public/icon-512.png", import.meta.url).pathname;
+
+const mock = await startMock();
+const browser = await chromium.launch({ channel: "chrome" });
+const problems = [];
+const open = async (options) => {
+  const page = await (await browser.newContext(options)).newPage();
+  page.on("pageerror", (e) => problems.push(e.message));
+  page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
+  await page.goto(BASE);
+  await page.locator(".ring").waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(700);
+  return page;
+};
+const shot = async (page, name, fullPage = false) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage }); };
+const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+/** Worst text contrast on screen: each text's colour against the actual pixels around it (text hidden for the photo). */
+async function contrast(page) {
+  const texts = await page.evaluate(() => {
+    const root = document.querySelector("[role=dialog]") ?? document.body;
+    const out = [];
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const t = walk.currentNode.textContent.trim();
+      const el = walk.currentNode.parentElement;
+      if (!t || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest(":disabled, .breathe, option")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walk.currentNode);
+      const r = range.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      if (r.width < 2 || r.top < 0 || r.bottom > innerHeight || !hit || !(el.contains(hit) || hit.contains(el) || hit.tagName === "INPUT")) continue;
+      const s = getComputedStyle(el);
+      out.push({ t: t.slice(0, 40), color: s.color, big: parseFloat(s.fontSize) >= 24, x: r.x, y: r.y, w: r.width, h: r.height });
+    }
+    return out;
+  });
+  const style = await page.addStyleTag({ content: "*, *::placeholder { color: transparent !important; } .lucide { opacity: 0 !important; }" });
+  await page.waitForTimeout(350);
+  const png = (await page.screenshot({ scale: "css" })).toString("base64");
+  await style.evaluate((e) => e.remove());
+  const measured = await page.evaluate(async ({ png, texts }) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + png;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    const lum = (rgb) => { const [r, gr, b] = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * gr + 0.0722 * b; };
+    return texts.map((t) => {
+      const d = g.getImageData(Math.max(0, t.x), t.y, Math.max(1, t.w), Math.max(1, t.h)).data;
+      const avg = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) avg[k] += d[i + k] / (d.length / 4);
+      const a = lum(t.color.match(/[\d.]+/g).slice(0, 3).map(Number)), b = lum(avg);
+      return { ...t, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+    });
+  }, { png, texts });
+  const low = measured.filter((m) => m.ratio < (m.big ? 3 : 4.5));
+  return { count: measured.length, low: low.map((m) => `"${m.t}" ${m.ratio.toFixed(2)}`).join(", ") };
+}
+const checkContrast = async (page, where) => { const c = await contrast(page); ok(c.count > 5 && !c.low, `readable text contrast: ${where} (${c.count} texts)`, c.low || `only ${c.count} texts found`); };
+
+try {
+  // A believable week, so the screens look like real use.
+  await post("/api/targets", { effective_from: day(-60), kcal: 2000, protein_g: 150, carbs_g: 200, fat_g: 65 }, "PUT");
+  const f = (name, serving, kcal, protein_g, carbs_g, fat_g, brand = "") => ({ name, serving, kcal, protein_g, carbs_g, fat_g, brand });
+  const oats = f("Protein oats", "1 bowl", 380, 32, 48, 8), bowl = f("Chicken rice bowl", "1 box", 620, 48, 70, 14), yog = f("Greek yogurt", "170 g", 100, 17, 6, 0.7, "Fage");
+  for (const [n, foods] of [[0, [oats, bowl]], [-1, [oats, bowl, yog, bowl]], [-2, [oats, yog]], [-3, [bowl, bowl, oats]], [-9, [oats]], [-15, [bowl]]]) {
+    for (const food of foods) await post("/api/entries", { date: day(n), servings: 1, food, note: n === 0 && food === bowl ? "post-workout" : "" });
+  }
+
+  // ---------- phone ----------
+  const phone = await open({ ...devices["iPhone 14"] });
+  await shot(phone, "m1-today");
+  await shot(phone, "m2-today-full", true);
+  const fonts = await phone.evaluate(() => ({ head: getComputedStyle(document.querySelector(".date-label span")).fontFamily, ui: getComputedStyle(document.body).fontFamily, loaded: [...document.fonts].filter((x) => x.status === "loaded").map((x) => x.family).join() }));
+  ok(/Fraunces/.test(fonts.head) && /Nunito/.test(fonts.ui) && /Fraunces/.test(fonts.loaded) && /Nunito/.test(fonts.loaded), "Fraunces and Nunito are loaded and used", JSON.stringify(fonts));
+  ok((await overflow(phone)) <= 0, "phone: no sideways scrolling");
+  const [composer, nav] = [await phone.locator(".logbar").boundingBox(), await phone.locator(".tabbar").boundingBox()];
+  ok(composer.y + composer.height <= nav.y + 12, "phone: the whole composer is visible without scrolling", `${composer.y + composer.height} vs ${nav.y}`);
+  ok((await phone.locator(".side-cal, .aside").count()) === 0, "phone: desktop panels are not loaded");
+  await checkContrast(phone, "phone day");
+  const small = await phone.evaluate(() => [...document.querySelectorAll("main button, nav button")].filter((b) => { const r = b.getBoundingClientRect(); return r.height > 0 && r.height < 36; }).map((b) => b.innerText || b.ariaLabel));
+  ok(small.length === 0, "phone: tap targets are at least 36px tall", JSON.stringify(small));
+
+  const eaten = phone.locator(".kcal-line .big").first();
+  await phone.getByRole("button", { name: "Search my foods or enter manually" }).click();
+  await phone.getByRole("dialog").locator("ul.list li").first().waitFor();
+  await phone.waitForTimeout(600);
+  await shot(phone, "m3-add");
+  await checkContrast(phone, "phone add sheet");
+  await phone.getByRole("dialog").getByRole("button", { name: "Add one serving of Greek yogurt" }).click();
+  await phone.getByText("Added Greek yogurt").waitFor();
+  await phone.getByRole("button", { name: "Close" }).click();
+  await phone.getByRole("button", { name: "Previous day" }).click({ timeout: 250 }).then(() => ok(true, "a closing sheet does not block the next tap"), () => ok(false, "a closing sheet does not block the next tap"));
+  await phone.getByRole("button", { name: "Next day" }).click();
+  await phone.waitForTimeout(1200);
+  ok((await eaten.innerText()) === "1100", "animated total settles on the exact number", await eaten.innerText());
+
+  await phone.locator("input[type=file]").setInputFiles(ICON);
+  await phone.locator(".thumb-wrap img").waitFor();
+  await phone.getByLabel("Describe what you ate").fill("2 eggs scrambled, sourdough toast with butter, oat milk latte");
+  await phone.waitForTimeout(900);
+  await shot(phone, "m4-composer");
+  const [sendBox, navBox] = [await phone.getByRole("button", { name: "Send", exact: true }).boundingBox(), await phone.locator(".tabbar").boundingBox()];
+  ok(sendBox.y + sendBox.height <= navBox.y, "phone: the send button stays clear of the tab bar after adding a photo");
+  await phone.getByRole("button", { name: "Send", exact: true }).click();
+  await phone.locator(".ritem").first().waitFor();
+  await phone.waitForTimeout(800);
+  await shot(phone, "m5-review");
+  await checkContrast(phone, "phone review");
+  await phone.getByRole("button", { name: /^Add to today/ }).click();
+  await phone.getByRole("dialog").waitFor({ state: "detached" });
+  await phone.locator("ul.entries .row-main").first().click();
+  await phone.waitForTimeout(700);
+  await shot(phone, "m6-entry");
+  await phone.getByRole("button", { name: "Close" }).click();
+  await phone.getByRole("dialog").waitFor({ state: "detached" });
+  await phone.getByRole("button", { name: "Select", exact: true }).click();
+  await phone.locator("ul.entries input[type=checkbox]").first().check();
+  await phone.waitForTimeout(600);
+  await phone.locator("ul.entries").scrollIntoViewIfNeeded();
+  await shot(phone, "m7-select");
+  const wrapped = await phone.locator(".actionbar button").evaluateAll((b) => b.some((x) => x.offsetHeight > 50));
+  ok(!wrapped, "phone: selection buttons stay on one line");
+  const bar = await phone.locator(".actionbar").evaluate((b) => b.scrollWidth - b.clientWidth);
+  ok(bar <= 0, "phone: the selection bar fits", `${bar}px too wide`);
+  await phone.getByRole("button", { name: "Copy to…" }).click();
+  await phone.waitForTimeout(700);
+  await shot(phone, "m8-copy");
+  await phone.getByRole("button", { name: "Close" }).click();
+  await phone.getByRole("dialog").waitFor({ state: "detached" });
+  await phone.getByRole("button", { name: "Cancel" }).click();
+  for (const [tab, file] of [["My foods", "m9-foods"], ["Settings", "m10-settings"]]) {
+    await phone.locator(".tabbar").getByRole("button", { name: tab }).click();
+    await phone.waitForTimeout(900);
+    await shot(phone, file);
+    await checkContrast(phone, `phone ${tab}`);
+    ok(await phone.locator("main .card").evaluateAll((cards) => cards.every((c) => parseFloat(getComputedStyle(c).paddingLeft) >= 28)), `phone ${tab}: cards keep their padding`);
+    ok((await overflow(phone)) <= 0, `phone ${tab}: no sideways scrolling`);
+  }
+  const tiny = await open({ viewport: { width: 320, height: 640 } });
+  ok((await overflow(tiny)) <= 0, "smallest phone (320px): no sideways scrolling", String(await overflow(tiny)));
+  await shot(tiny, "s1-small");
+  ok(await tiny.locator(".macro").evaluateAll((m) => m.every((x) => x.scrollWidth <= x.clientWidth)), "smallest phone: macros fit their tiles");
+
+  // ---------- desktop ----------
+  const desk = await open({ viewport: { width: 1440, height: 900 } });
+  await shot(desk, "d1-today");
+  ok((await desk.locator(".side-cal").isVisible()) && (await desk.locator(".aside").isVisible()), "desktop: calendar and side panels are shown");
+  ok((await overflow(desk)) <= 0, "desktop: no sideways scrolling");
+  await checkContrast(desk, "desktop day");
+  const before = Number(await desk.locator(".kcal-line .big").first().innerText());
+  await desk.getByRole("button", { name: "Log Greek yogurt" }).click();
+  await desk.waitForTimeout(1200);
+  ok(Number(await desk.locator(".kcal-line .big").first().innerText()) === before + 100, "desktop: one click in 'Your usuals' logs it and the day updates");
+  await desk.getByRole("button", { name: "Previous month" }).click();
+  await desk.waitForTimeout(300);
+  await desk.locator(".cal button:not(.out)").nth(9).click();
+  await desk.waitForTimeout(600);
+  ok((await desk.locator(".date-label input").inputValue()).endsWith("-10"), "desktop: clicking the calendar opens that past day", await desk.locator(".date-label input").inputValue());
+  const drop = async (type) => {
+    const data = await desk.evaluateHandle(async (type) => {
+      const blob = await (await fetch("/icon-512.png")).blob();
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], "x.png", { type: "image/png" }));
+      if (type === "paste") window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, cancelable: true }));
+      return dt;
+    }, type);
+    if (type === "drop") await desk.locator(".logbar").dispatchEvent("drop", { dataTransfer: data });
+  };
+  await drop("drop");
+  await desk.locator(".thumb-wrap").first().waitFor();
+  await desk.waitForTimeout(500);
+  await drop("paste");
+  await desk.locator(".thumb-wrap").nth(1).waitFor();
+  ok(true, "desktop: photos can be dropped on the composer and pasted");
+  await desk.getByLabel("Describe what you ate").fill("2 eggs scrambled");
+  await desk.getByRole("button", { name: "Send", exact: true }).click();
+  await desk.locator(".ritem").first().waitFor();
+  await desk.waitForTimeout(800);
+  await shot(desk, "d2-review");
+  await desk.getByRole("button", { name: "Close" }).click();
+  await desk.getByRole("dialog").waitFor({ state: "detached" });
+  await desk.locator(".tabbar").getByRole("button", { name: "Settings" }).click();
+  await desk.waitForTimeout(900);
+  await shot(desk, "d3-settings");
+  const tablet = await open({ viewport: { width: 820, height: 1100 } });
+  await shot(tablet, "t1-tablet");
+  ok((await overflow(tablet)) <= 0, "tablet: no sideways scrolling");
+
+  ok(problems.length === 0, "no console or page errors", problems.join(" | "));
+} catch (e) {
+  fail++;
+  console.log("FAIL  test crashed: " + (e?.stack ?? e));
+} finally {
+  console.log(`\n${pass} passed, ${fail} failed`);
+  await browser.close();
+  mock.close();
+  process.exit(fail ? 1 : 0);
+}
