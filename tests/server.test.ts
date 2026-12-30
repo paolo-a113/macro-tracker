@@ -5,7 +5,7 @@ import { HttpError, date, ids, isDate, macros, num, str } from "../server/http.t
 import type { Entry } from "../src/types.ts";
 
 const entry = (servings: number, kcal: number, p = 0): Entry => ({
-  id: 1, date: "2026-12-18", food_id: null, name: "x", serving: "", servings, note: "", photo_id: null, kcal, protein_g: p, carbs_g: 0, fat_g: 0,
+  id: 1, date: "2026-12-18", food_id: null, name: "x", serving: "", servings, note: "", brand: "", description: "", photo_id: null, kcal, protein_g: p, carbs_g: 0, fat_g: 0,
 });
 
 test("day totals multiply per-serving macros by servings", () => {

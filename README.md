@@ -32,12 +32,14 @@ One bar at the top of the day: type what you ate, add photos, or both, then tap 
 
 ### Food pictures
 
-Every saved food gets a picture: a calm studio-style photo on the same plum plate, angle and light. It is drawn from the full description,
-so "from Earthbar" gives an Earthbar cup and "no whip" leaves the cream off. When you log with a photo, the picture follows what the photo
-shows. About 0.8 cents each (GPT Image 2.5 Flare), at most `SPRITE_DAILY_CAP` (40) per UTC day, and only when something new must be drawn:
+Every saved food gets a picture, drawn from your own description (saved word for word with the food) or from your photo. All share one angle,
+light and realistic style, in dishware that fits and never hides the food: a cortado in a Gibraltar glass, an iced Starbucks drink in its clear
+cup, takeout plated in a bowl, a protein bar half unwrapped. About 0.8 cents each (GPT Image 2.5 Flare), at most `SPRITE_DAILY_CAP` (40) per
+UTC day, and only when something new must be drawn:
 
 - Logging or copying the same food reuses its picture, as do foods with the same look and changes you cannot see (decaf, new macros).
-- A visible change, or editing a food's name or brand in My foods, draws a new one. "Draw a new picture" does it on request.
+- Pasting exactly the same text again skips the AI altogether.
+- A visible change, or editing a food's name, brand or description, draws a new one. "Draw a new picture" does it on request.
 
 ### Goals and limits
 

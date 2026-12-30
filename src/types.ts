@@ -14,6 +14,8 @@ export interface Food extends Macros {
   source: string;
   use_count: number;
   last_used: string | null;
+  /** What the user wrote about it, in their words. */
+  description: string;
   /** Visible description used to draw it. */
   look: string | null;
   /** Its picture, once drawn. */
@@ -26,6 +28,8 @@ export interface Entry extends Macros {
   date: string;
   food_id: number | null;
   name: string;
+  brand: string;
+  description: string;
   serving: string;
   servings: number;
   /** Free text, never required: "pre-workout", "shared", anything. */
@@ -52,6 +56,7 @@ export interface NewFood extends Macros {
   brand?: string;
   serving?: string;
   barcode?: string | null;
+  description?: string;
   look?: string | null;
   sprite_id?: string | null;
 }
@@ -75,6 +80,8 @@ export interface ParsedItem extends Macros {
   /** What the AI assumed ("~150 g cooked rice"), so an estimate can be judged at a glance. */
   assumptions: string;
   sprite_id?: string | null;
+  /** The user's own words for this item. */
+  description: string;
   /** What it looks like, including details such as "no whipped cream". */
   look?: string;
   /** Set when the numbers look inconsistent. */

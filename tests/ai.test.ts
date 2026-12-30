@@ -6,7 +6,7 @@ import { HttpError } from "../server/http.ts";
 import type { Food, ParsedItem } from "../src/types.ts";
 
 const food = (id: number, name: string, extra: Partial<Food> = {}): Food => ({
-  id, name, brand: "", serving: "1 bowl", kcal: 380, protein_g: 32, carbs_g: 48, fat_g: 8, barcode: null, source: "manual", use_count: 0, last_used: null, sprite_id: null, look: null, ...extra,
+  id, name, brand: "", serving: "1 bowl", kcal: 380, protein_g: 32, carbs_g: 48, fat_g: 8, barcode: null, source: "manual", use_count: 0, last_used: null, sprite_id: null, look: null, description: "", ...extra,
 });
 const library = new Map([[7, food(7, "Protein oats")]]);
 
@@ -61,8 +61,8 @@ test("a barcode on an item must really be a barcode", () => {
 
 test("when refining, exact items keep their numbers and only the amount can change", () => {
   const previous: ParsedItem[] = [
-    { name: "Test Cola", brand: "Acme", serving: "1 can", servings: 1, kcal: 139, protein_g: 0, carbs_g: 35, fat_g: 0, source: "barcode", food_id: null, barcode: "4006381333931", assumptions: "", warning: "" },
-    { name: "Toast", brand: "", serving: "1 slice", servings: 1, kcal: 120, protein_g: 4, carbs_g: 23, fat_g: 1, source: "estimate", food_id: null, barcode: null, assumptions: "", warning: "" },
+    { name: "Test Cola", brand: "Acme", serving: "1 can", servings: 1, kcal: 139, protein_g: 0, carbs_g: 35, fat_g: 0, source: "barcode", food_id: null, barcode: "4006381333931", description: "", assumptions: "", warning: "" },
+    { name: "Toast", brand: "", serving: "1 slice", servings: 1, kcal: 120, protein_g: 4, carbs_g: 23, fat_g: 1, source: "estimate", food_id: null, barcode: null, description: "", assumptions: "", warning: "" },
   ];
   const out = cleanItems({ items: [{ name: "test cola", servings: 2, kcal: 1, protein_g: 99, source: "estimate" }, { name: "Toast", servings: 2, kcal: 240, protein_g: 8, carbs_g: 46, fat_g: 2, source: "estimate" }] }, library, previous);
   assert.equal(out[0].kcal, 139);
@@ -130,4 +130,26 @@ test("descriptions carry through to the picture, and invisible changes reuse one
   assert.equal(decaf.sprite_id, "abc");
   assert.equal(decaf.look, saved.look);
   assert.equal(one({ name: "Toast" }, [{ name: "Toast", source: "estimate", look: "Two slices of toast" } as ParsedItem]).look, "Two slices of toast", "a correction that forgets the look keeps it");
+});
+
+const KEBAB = "The Kebab Shop chicken protein bowl SuperGreens truffle brown rice grilled chicken kebab sauce on side dill yogurt tzatziki dip crispy chickpeas, estimated 590 calories, 43g protein, 27g carbs, 34g fat, 1225mg sodium";
+
+test("pasting a meal keeps its brand and words, even when a bare version is already saved", () => {
+  const bare = food(3, "Chicken Protein Bowl", { kcal: 590, sprite_id: "old" });
+  const [i] = cleanItems({ items: [{ name: "Chicken protein bowl", brand: "The Kebab Shop", description: KEBAB, look: "Wide bowl of greens", servings: 1, source: "library", food_id: 3 }] }, new Map([[3, bare]]));
+  assert.equal(i.food_id, 3);
+  assert.equal(i.brand, "The Kebab Shop");
+  assert.equal(i.description, KEBAB);
+  assert.equal(i.look, "Wide bowl of greens");
+  assert.equal(i.sprite_id, null, "redrawn from the new description");
+});
+
+test("another shop's dish is not mistaken for the saved one, and half a portion is not a new description", () => {
+  const saved = food(3, "Chicken bowl", { brand: "Sweetgreen" });
+  const lib = new Map([[3, saved], [4, food(4, "Frappe")]]);
+  const [other] = cleanItems({ items: [{ name: "Chicken bowl", brand: "The Kebab Shop", kcal: 590, source: "library", food_id: 3 }] }, lib);
+  assert.equal(other.food_id, null);
+  assert.equal(other.brand, "The Kebab Shop");
+  const [half] = cleanItems({ items: [{ name: "Frappe", description: "half a frappe", servings: 0.5, source: "library", food_id: 4 }] }, lib);
+  assert.equal(half.description, "");
 });

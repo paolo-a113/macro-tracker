@@ -11,6 +11,7 @@ export type { Env };
 
 const MAX_RANGE_DAYS = 400;
 const NOTE_MAX = 200;
+const DESCRIPTION_MAX = 600;
 const MAX_PARSE_BYTES = 8_000_000;
 const SOURCES: readonly Source[] = ["library", "label", "barcode", "estimate", "manual"];
 
@@ -26,6 +27,8 @@ function foodFields(raw: any, partial: boolean): Partial<NewFood> {
   const out: Partial<NewFood> = { ...macros(raw, partial) };
   if (!partial || raw.name !== undefined) out.name = str(raw.name, "name", { required: true });
   if (raw.brand !== undefined) out.brand = str(raw.brand, "brand");
+  if (raw.description !== undefined) out.description = str(raw.description, "description", { max: DESCRIPTION_MAX });
+  if (raw.look !== undefined) out.look = str(raw.look, "look", { max: 500 });
   if (raw.serving !== undefined) out.serving = str(raw.serving, "serving", { max: 100 });
   if (raw.barcode !== undefined) out.barcode = raw.barcode ? str(raw.barcode, "barcode", { max: 32 }) : null;
   return out;
@@ -44,7 +47,8 @@ function cleanClientItem(raw: any): ParsedItem {
     food_id: Number.isInteger(foodId) && foodId > 0 ? foodId : null,
     barcode: typeof raw?.barcode === "string" && isBarcode(raw.barcode) ? raw.barcode : null,
     sprite_id: typeof raw?.sprite_id === "string" && /^[0-9a-f-]{36}$/.test(raw.sprite_id) ? raw.sprite_id : null,
-    look: str(raw?.look, "look", { max: 300 }),
+    description: str(raw?.description, "description", { max: DESCRIPTION_MAX }),
+    look: str(raw?.look, "look", { max: 500 }),
     assumptions: str(raw?.assumptions, "assumptions", { max: 200 }),
     warning: "",
   };
@@ -56,7 +60,7 @@ function cleanItemList(raw: unknown, label: string): ParsedItem[] {
 }
 
 const sameFood = (f: Food, i: ParsedItem) =>
-  f.name === i.name && f.brand === i.brand && f.serving === i.serving && f.kcal === i.kcal && f.protein_g === i.protein_g && f.carbs_g === i.carbs_g && f.fat_g === i.fat_g;
+  f.name === i.name && f.serving === i.serving && f.kcal === i.kcal && f.protein_g === i.protein_g && f.carbs_g === i.carbs_g && f.fat_g === i.fat_g;
 
 async function logItems(db: D1Database, raw: any) {
   const entryDate = date(raw.date);
@@ -72,7 +76,11 @@ async function logItems(db: D1Database, raw: any) {
       // A library item the user did not touch stays linked to the same food; an edited one becomes its own food.
       try {
         const existing = await store.getFood(db, item.food_id);
-        if (sameFood(existing, item)) food = existing;
+        const known = existing.brand === item.brand && existing.description === item.description;
+        const fillsGaps = (!existing.brand || existing.brand === item.brand) && (!existing.description || existing.description === item.description);
+        if (sameFood(existing, item) && known) food = existing;
+        // The same food, now with the brand or description it was missing.
+        else if (sameFood(existing, item) && fillsGaps) food = await store.updateFood(db, existing.id, { brand: item.brand, description: item.description, look: item.look ?? "" });
         // Same food with corrected numbers: it still looks the same, so it keeps the picture.
         else if (existing.name === item.name && existing.brand === item.brand) picture = { look: existing.look ?? "", sprite_id: existing.sprite_id };
         else picture = { look: "", sprite_id: null };
@@ -82,14 +90,16 @@ async function logItems(db: D1Database, raw: any) {
     }
     food ??= await store.createFood(
       db,
-      { name: item.name, brand: item.brand, serving: item.serving, kcal: item.kcal, protein_g: item.protein_g, carbs_g: item.carbs_g, fat_g: item.fat_g, barcode: item.barcode, ...picture },
+      { name: item.name, brand: item.brand, serving: item.serving, kcal: item.kcal, protein_g: item.protein_g, carbs_g: item.carbs_g, fat_g: item.fat_g, barcode: item.barcode, description: item.description, ...picture },
       item.source === "library" ? "manual" : item.source,
     );
     entries.push(
       await store.addEntry(db, {
         date: entryDate,
         food_id: food.id,
-        name: item.brand ? `${item.name} (${item.brand})` : item.name,
+        name: item.name,
+        brand: item.brand,
+        description: item.description,
         serving: item.serving,
         servings: item.servings,
         note,
@@ -114,7 +124,9 @@ async function createEntry(db: D1Database, raw: any) {
     return store.addEntry(db, {
       date: entryDate,
       food_id: food.id,
-      name: food.brand ? `${food.name} (${food.brand})` : food.name,
+      name: food.name,
+      brand: food.brand,
+      description: food.description,
       serving: food.serving,
       servings,
       note,
@@ -131,7 +143,9 @@ async function createEntry(db: D1Database, raw: any) {
   return store.addEntry(db, {
     date: entryDate,
     food_id: saved?.id ?? null,
-    name: f.brand ? `${f.name} (${f.brand})` : f.name,
+    name: f.name,
+    brand: f.brand ?? "",
+    description: f.description ?? "",
     serving: f.serving ?? "",
     servings,
     note,
@@ -207,6 +221,8 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
       if (b.date !== undefined) patch.date = date(b.date);
       if (b.note !== undefined) patch.note = str(b.note, "note", { max: NOTE_MAX });
       if (b.name !== undefined) patch.name = str(b.name, "name", { required: true });
+      if (b.brand !== undefined) patch.brand = str(b.brand, "brand", { max: 60 });
+      if (b.description !== undefined) patch.description = str(b.description, "description", { max: DESCRIPTION_MAX });
       if (b.serving !== undefined) patch.serving = str(b.serving, "serving", { max: 100 });
       if (b.servings !== undefined) patch.servings = num(b.servings, "servings", { min: 0.01, max: 1000 });
       return json(200, await store.updateEntry(db, id, patch));

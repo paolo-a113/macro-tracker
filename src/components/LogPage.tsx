@@ -10,6 +10,7 @@ import { Bloom } from "./Bloom.tsx";
 import type { DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
 import { AddFood } from "./AddFood.tsx";
 import { DatesDialog } from "./DatesDialog.tsx";
+import { MacroIcon, Pcf } from "./Macros.tsx";
 import { FoodSprite } from "./FoodSprite.tsx";
 import { EntrySheet } from "./EntrySheet.tsx";
 import { DESKTOP, useMedia } from "../useMedia.ts";
@@ -76,7 +77,9 @@ function Macro(props: { label: string; value: number; target?: number; kind: "p"
         </svg>
       </motion.div>
       <AnimatePresence>{done && <Bloom />}</AnimatePresence>
-      <div className="lbl">{props.label}</div>
+      <div className="lbl">
+        <MacroIcon kind={kind} /> {props.label}
+      </div>
       <div className="val">
         <Num value={target && !done ? Math.abs(rest) : eaten} from={goal || !target ? 0 : Math.round(target)} />
         <small>g {words}</small>
@@ -351,8 +354,9 @@ export function LogPage(props: {
                     <FoodSprite foodId={e.food_id} spriteId={e.sprite_id} />
                     <button className="row-main" onClick={() => (selecting ? toggle(e.id) : setEditing(e))}>
                       <span className="name">{e.name}</span>
+                      {e.brand && <span className="brand-name">{e.brand}</span>}
                       <span className="sub">
-                        {e.servings === 1 && e.serving ? e.serving : `${fmt(e.servings, 2)} × ${e.serving || "serving"}`} · <span className="pcf">P {fmt(m.protein_g)} C {fmt(m.carbs_g)} F {fmt(m.fat_g)}</span>
+                        {e.servings === 1 && e.serving ? e.serving : `${fmt(e.servings, 2)} × ${e.serving || "serving"}`} · <Pcf p={m.protein_g} c={m.carbs_g} f={m.fat_g} />
                       </span>
                       {e.note && <span className="note-line">{e.note}</span>}
                     </button>

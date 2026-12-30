@@ -39,7 +39,7 @@ const addFood = async ({ name, serving, kcal, p, c, f, note }) => {
   await dialog().getByLabel("Protein g").fill(p);
   await dialog().getByLabel("Carbs g").fill(c);
   await dialog().getByLabel("Fat g").fill(f);
-  if (note) await dialog().getByLabel("Note (optional)").fill(note);
+  if (note) await dialog().getByLabel("Note", { exact: true }).fill(note);
   await dialog().getByRole("button", { name: /Save to My foods/ }).click();
   await dialog().getByText(`Added ${name}`).waitFor();
 };
@@ -88,7 +88,7 @@ await dialog().waitFor();
 ok(!MEAL_WORDS.test(await dialog().innerText()), "no meal picker in the entry sheet");
 await shot("05-entry-sheet");
 await dialog().getByLabel(/^Servings/).fill("2");
-await dialog().getByLabel("Note (optional)").fill("double portion");
+await dialog().getByLabel("Note", { exact: true }).fill("double portion");
 await dialog().getByRole("button", { name: "Save", exact: true }).click();
 await page.waitForTimeout(500);
 ok((await kcalEaten()) === "1760", "editing servings 1 -> 2 updates totals", await kcalEaten());
@@ -96,9 +96,10 @@ ok(await entry("double portion").first().isVisible(), "editing a note saves it")
 
 // --- fix wrong macros on an entry and in the library
 await entry("Chicken rice bowl").locator(".row-main").click();
-await dialog().getByRole("button", { name: /Macros wrong/ }).click();
 await dialog().getByLabel("Calories").fill("600");
-await dialog().getByLabel(/Also fix it in My foods/).check();
+await dialog().getByLabel("Brand").fill("Home");
+await dialog().getByLabel("Description").fill("brown rice, grilled chicken, no sauce");
+ok(await dialog().getByLabel(/Update in My foods too/).isChecked(), "edits update My foods too, unless unticked");
 await dialog().getByRole("button", { name: "Save", exact: true }).click();
 await page.waitForTimeout(500);
 ok((await kcalEaten()) === "1740", "fixing an entry's macros updates the day", await kcalEaten());
@@ -114,7 +115,7 @@ await dialog().getByPlaceholder("Search your foods").fill("oat");
 await page.waitForTimeout(500);
 await dialog().locator("ul.list li .row-main").first().click();
 await dialog().getByRole("textbox", { name: "Servings", exact: true }).fill("1.5");
-await dialog().getByLabel("Note (optional)").fill("meal prep");
+await dialog().getByLabel("Note", { exact: true }).fill("meal prep");
 await dialog().getByRole("button", { name: "Add to log" }).click();
 await dialog().getByText(/Added 1.5 × Protein oats/).waitFor();
 await dialog().getByRole("button", { name: "Done" }).click();
@@ -174,6 +175,7 @@ await shot("10-with-targets");
 await page.locator(".tabbar").getByRole("button", { name: "My foods" }).click();
 await page.locator("ul.list li").first().waitFor();
 const rows = await page.locator("ul.list li").allInnerTexts();
+ok(rows.some((r) => r.includes("600") && r.includes("Home")), "the library got the brand from the same edit", JSON.stringify(rows));
 ok(rows.some((r) => r.includes("600")), "library shows the corrected 600 kcal bowl", JSON.stringify(rows));
 await shot("11-library");
 const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

@@ -9,7 +9,7 @@ const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
 let nextId = 1;
 const food = (name: string, extra: Partial<Food> = {}): Food => ({
   id: nextId++, name, brand: "", serving: "1 serving", kcal: 100, protein_g: 0, carbs_g: 0, fat_g: 0,
-  barcode: null, source: "manual", use_count: 0, last_used: null, sprite_id: null, look: null, ...extra,
+  barcode: null, source: "manual", use_count: 0, last_used: null, sprite_id: null, look: null, description: "", ...extra,
 });
 const names = (foods: Food[]) => foods.map((f) => f.name);
 

@@ -10,6 +10,7 @@ import type { ParsedItem, ParseResult, Source } from "../types.ts";
 import { FoodForm, parseFood, toValues } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
 import { FoodSprite } from "./FoodSprite.tsx";
+import { Pcf } from "./Macros.tsx";
 import { Sheet } from "./Sheet.tsx";
 
 const BADGES: Record<Source, ReactNode> = {
@@ -47,7 +48,7 @@ function Row(props: { item: ParsedItem; onChange: (i: ParsedItem) => void; onRem
   function done() {
     const parsed = parseFood(values);
     if (typeof parsed === "string") return setError(parsed);
-    props.onChange({ ...it, name: parsed.name, brand: parsed.brand ?? "", serving: parsed.serving ?? "", kcal: parsed.kcal, protein_g: parsed.protein_g, carbs_g: parsed.carbs_g, fat_g: parsed.fat_g, source: "manual", warning: "" });
+    props.onChange({ ...it, name: parsed.name, brand: parsed.brand ?? "", serving: parsed.serving ?? "", description: parsed.description ?? "", kcal: parsed.kcal, protein_g: parsed.protein_g, carbs_g: parsed.carbs_g, fat_g: parsed.fat_g, source: "manual", warning: "" });
     setOpen(false);
     setError("");
   }
@@ -59,10 +60,10 @@ function Row(props: { item: ParsedItem; onChange: (i: ParsedItem) => void; onRem
         <button className="row-main" onClick={toggle} aria-expanded={open}>
           <span className="name">
             {it.name}
-            {it.brand && <span className="muted"> · {it.brand}</span>}
           </span>
+          {it.brand && <span className="brand-name">{it.brand}</span>}
           <span className="sub">
-            {it.serving || "serving"} · <span className="pcf">P {fmt(it.protein_g * it.servings)} C {fmt(it.carbs_g * it.servings)} F {fmt(it.fat_g * it.servings)}</span>
+            {it.serving || "serving"} · <Pcf p={it.protein_g * it.servings} c={it.carbs_g * it.servings} f={it.fat_g * it.servings} />
           </span>
         </button>
         <span className="kcal"><Num value={it.kcal * it.servings} /></span>
@@ -149,7 +150,7 @@ export function ReviewSheet(props: { date: string; initial: ParseResult; onClose
           <div className="total">
             <span>Total</span>
             <span>
-              <b><Num value={total.kcal} /> kcal</b> <span className="muted">· P {fmt(total.p)} C {fmt(total.c)} F {fmt(total.f)}</span>
+              <b><Num value={total.kcal} /> kcal</b> <span className="muted"><Pcf p={total.p} c={total.c} f={total.f} /></span>
             </span>
           </div>
           {error && <p className="error">{error}</p>}
@@ -194,7 +195,7 @@ export function ReviewSheet(props: { date: string; initial: ParseResult; onClose
       </div>
       <div className="form">
         <label>
-          Note (optional)
+          Note
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="pre-workout, shared, anything…" maxLength={200} />
         </label>
       </div>

@@ -7,6 +7,7 @@ import type { Food } from "../types.ts";
 import { FoodForm, parseFood, toValues } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
 import { FoodSprite, rememberSprite } from "./FoodSprite.tsx";
+import { Pcf } from "./Macros.tsx";
 import { Sheet } from "./Sheet.tsx";
 
 function EditFood(props: { food: Food; onClose: () => void; onChanged: () => void }) {
@@ -118,10 +119,10 @@ export function FoodsPage() {
             <button className="row-main" onClick={() => setEditing(f)}>
               <span className="name">
                 {f.name}
-                {f.brand && <span className="muted"> · {f.brand}</span>}
               </span>
+              {f.brand && <span className="brand-name">{f.brand}</span>}
               <span className="sub">
-                {f.serving || "serving"} · <span className="pcf">P {fmt(f.protein_g)} C {fmt(f.carbs_g)} F {fmt(f.fat_g)}</span> · logged {f.use_count}×
+                {f.serving || "serving"} · <Pcf p={f.protein_g} c={f.carbs_g} f={f.fat_g} />
               </span>
             </button>
             <span className="kcal">{fmt(f.kcal)}</span>

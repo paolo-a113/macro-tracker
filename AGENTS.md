@@ -35,9 +35,11 @@ Never use the DevPass key (`~/.devpass_env`) for this app: its terms forbid powe
 - Text and links use `--ink`, `--muted` or the `*-ink`/`--lavender-deep` tokens; `--lavender` is for fills with `--on-lavender` text. `npm run test:look` measures contrast.
 - Buttons and chips are pills, cards are 24px with 28px padding (18px below 1100px wide), icons are Lucide at stroke 1.5 (no emoji). Motion uses `spring`/`liquid`/`soft` from `src/motion.tsx`.
 - Animate only opacity and transforms in the background, and keep `backdrop-filter` off the cards: blurring a moving scene is slow on phones.
+- `brand` and `description` are their own fields on foods and entries. Show the brand under the name; never glue it into the name.
 - Phone first: the food bar is pinned above the tabs, each sheet's main button lives in its `footer`, and logged food must show without
-  scrolling. `test:look` checks these.
-- Food pictures: keep the wording in `spritePrompt` fixed. It alone keeps the plate, angle and light consistent (tested on a dozen foods).
+  scrolling. `test:look` checks these, and also runs Safari's engine (`npx playwright-core install webkit` once).
+- Food pictures: keep the wording in `spritePrompt` fixed. It alone keeps angle, light and
+  dishware consistent. Dishware rules live in the "look" rule in `server/ai.ts`. After changing either, draw a dozen varied foods and drinks.
 - Sheets, toasts and fixed bars must be portaled to `body`: an animated or blurred parent breaks `position: fixed`.
 - After changing `public/icon.svg`, run `node scripts/make-icons.mjs`.
 

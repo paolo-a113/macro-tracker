@@ -1,7 +1,7 @@
 // Checks the design itself, with motion ON: phone and desktop layouts, fonts, text contrast against what is really
 // painted behind it, and animations that must not block taps. Also saves screenshots when SHOTS is set.
 // Needs the dev server on a local database with the mock config (.dev.vars.example), like the other browser tests.
-import { chromium, devices } from "playwright-core";
+import { chromium, devices, webkit } from "playwright-core";
 import { start as startMock } from "./mock-ai.mjs";
 
 const BASE = process.env.E2E_URL ?? "http://localhost:5173";
@@ -172,6 +172,8 @@ try {
   await phone.locator("ul.entries .row-main").first().click();
   await phone.waitForTimeout(700);
   await shot(phone, "m6-entry");
+  const fields = await Promise.all(["Name", "Brand", "Calories", "Protein g", "Carbs g", "Fat g", "Description", "Note", "Day"].map((l) => phone.getByRole("dialog").getByLabel(l, { exact: true }).count()));
+  ok(fields.every((n) => n === 1), "tapping a food shows every field at once", JSON.stringify(fields));
   await phone.getByRole("button", { name: "Close" }).click();
   await phone.getByRole("dialog").waitFor({ state: "detached" });
   await phone.getByRole("button", { name: "Day options" }).click();
@@ -200,11 +202,30 @@ try {
     ok(await phone.locator("main .card").evaluateAll((cards) => cards.every((c) => parseFloat(getComputedStyle(c).paddingLeft) >= 18)), `phone ${tab}: cards keep their padding`);
     ok((await overflow(phone)) <= 0, `phone ${tab}: no sideways scrolling`);
   }
+  // Safari's engine lays out form fields differently from Chrome, so check every field stays inside its card there.
+  const safari = await webkit.launch();
+  for (const width of [390, 320]) {
+    const page = await (await safari.newContext({ ...devices["iPhone 14"], viewport: { width, height: 740 } })).newPage();
+    await page.goto(BASE);
+    const spill = () => page.evaluate(() => [...document.querySelectorAll("[role=dialog] input, [role=dialog] textarea, main .card input, main .card button")].filter((i) => i.offsetParent && !i.closest(".date-label")).filter((i) => { const c = i.closest("[role=dialog], .card").getBoundingClientRect(); const r = i.getBoundingClientRect(); return r.right > c.right - 8 || r.left < c.left + 6; }).map((i) => i.ariaLabel || i.type || i.innerText));
+    await page.locator(".tabbar").getByRole("button", { name: "Settings" }).click();
+    await page.waitForTimeout(900);
+    const settings = await spill();
+    await shot(page, `w${width}-settings`, true);
+    await page.locator(".tabbar").getByRole("button", { name: "Log" }).click();
+    await page.locator("ul.entries .row-main").first().click();
+    await page.getByRole("dialog").waitFor();
+    await page.waitForTimeout(900);
+    const edit = await spill();
+    await shot(page, `w${width}-edit`);
+    ok(settings.length === 0 && edit.length === 0 && (await overflow(page)) <= 0, `Safari engine, ${width}px: every field fits its container`, JSON.stringify({ settings, edit }));
+  }
+  await safari.close();
   const tiny = await open({ viewport: { width: 320, height: 640 } });
   ok((await overflow(tiny)) <= 0, "smallest phone (320px): no sideways scrolling", String(await overflow(tiny)));
   await shot(tiny, "s1-small");
-  const label = await tiny.locator(".macro.p .lbl").evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right; });
-  ok(label <= (await tiny.locator(".bloom").boundingBox()).x + 2, "smallest phone: the flower does not cover its label");
+  const covered = (page) => page.evaluate(() => { const b = document.querySelector(".bloom").getBoundingClientRect(); return [...document.querySelectorAll(".macro.p .lbl, .macro.p .val, .macro.p .of")].filter((e) => { const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(); return t.right > b.left + 3 && t.bottom > b.top + 4 && t.top < b.bottom - 4; }).map((e) => e.innerText); });
+  ok((await covered(tiny)).length === 0, "smallest phone: the flower covers no text", JSON.stringify(await covered(tiny)));
   ok(await tiny.locator(".macro .val, .macro .of").evaluateAll((m) => m.every((x) => x.scrollWidth <= x.clientWidth)), "smallest phone: macros fit their tiles");
 
   // ---------- desktop ----------

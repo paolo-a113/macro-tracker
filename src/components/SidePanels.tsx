@@ -127,6 +127,7 @@ export function QuickFoods(props: { date: string; version: number; reload: () =>
             <FoodSprite foodId={f.id} spriteId={f.sprite_id} />
             <div className="row-main">
               <span className="name">{f.name}</span>
+              {f.brand && <span className="brand-name">{f.brand}</span>}
               <span className="sub">
                 {fmt(f.kcal)} kcal · {f.serving || "serving"}
               </span>

@@ -6,13 +6,14 @@ import type { Food } from "../types.ts";
 import { FoodForm, Stepper, emptyFood, parseFood } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
 import { FoodSprite } from "./FoodSprite.tsx";
+import { Pcf } from "./Macros.tsx";
 import { Sheet } from "./Sheet.tsx";
 
 type Tab = "mine" | "new" | "quick";
 
 const NoteInput = (props: { value: string; onChange: (v: string) => void }) => (
   <label>
-    Note (optional)
+    Note
     <input value={props.value} onChange={(e) => props.onChange(e.target.value)} placeholder="pre-workout, shared, anything…" maxLength={200} />
   </label>
 );
@@ -32,16 +33,16 @@ function Picked(props: { food: Food; onBack: () => void; onAdd: (servings: numbe
       <FoodSprite foodId={f.id} spriteId={f.sprite_id} big />
       <h3>
         {f.name}
-        {f.brand && <span className="muted"> · {f.brand}</span>}
       </h3>
-      <p className="muted">Per {f.serving || "serving"}: {fmt(f.kcal)} kcal · P {fmt(f.protein_g, 1)} · C {fmt(f.carbs_g, 1)} · F {fmt(f.fat_g, 1)}</p>
+      {f.brand && <p className="brand-name">{f.brand}</p>}
+      <p className="muted">Per {f.serving || "serving"}: {fmt(f.kcal)} kcal · <Pcf p={f.protein_g} c={f.carbs_g} f={f.fat_g} places={1} /></p>
       <label>
         Servings
         <Stepper value={servings} onChange={setServings} />
       </label>
       {valid && (
         <p className="big-line">
-          {fmt(f.kcal * n)} kcal <span className="muted">· P {fmt(f.protein_g * n, 1)} · C {fmt(f.carbs_g * n, 1)} · F {fmt(f.fat_g * n, 1)}</span>
+          {fmt(f.kcal * n)} kcal <span className="muted"><Pcf p={f.protein_g * n} c={f.carbs_g * n} f={f.fat_g * n} places={1} /></span>
         </p>
       )}
       <NoteInput value={note} onChange={setNote} />
@@ -152,10 +153,10 @@ export function AddFood(props: { date: string; onClose: () => void; onChanged: (
                 <button className="row-main" onClick={() => { setPicked(f); setFlash(""); }}>
                   <span className="name">
                     {f.name}
-                    {f.brand && <span className="muted"> · {f.brand}</span>}
                   </span>
+                  {f.brand && <span className="brand-name">{f.brand}</span>}
                   <span className="sub">
-                    {f.serving || "serving"} · <span className="pcf">P {fmt(f.protein_g)} C {fmt(f.carbs_g)} F {fmt(f.fat_g)}</span>
+                    {f.serving || "serving"} · <Pcf p={f.protein_g} c={f.carbs_g} f={f.fat_g} />
                   </span>
                 </button>
                 <span className="kcal">{fmt(f.kcal)}</span>

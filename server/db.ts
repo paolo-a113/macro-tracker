@@ -94,21 +94,21 @@ export async function createFood(db: D1Database, f: NewFood, source = "manual"):
     )
     .bind(f.name, brand, serving, f.kcal, f.protein_g, f.carbs_g, f.fat_g)
     .first<Food>();
-  if (same) return same;
+  if (same) return !same.description && f.description ? updateFood(db, same.id, { description: f.description, look: f.look }) : same;
 
   const row = await db
     .prepare(
-      `insert into foods (name, brand, serving, kcal, protein_g, carbs_g, fat_g, barcode, source, created_at, look, sprite_id)
-       values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) returning *`,
+      `insert into foods (name, brand, serving, kcal, protein_g, carbs_g, fat_g, barcode, source, created_at, look, sprite_id, description)
+       values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) returning *`,
     )
-    .bind(f.name, brand, serving, f.kcal, f.protein_g, f.carbs_g, f.fat_g, f.barcode ?? null, source, now(), f.look || null, f.sprite_id ?? null)
+    .bind(f.name, brand, serving, f.kcal, f.protein_g, f.carbs_g, f.fat_g, f.barcode ?? null, source, now(), f.look || null, f.sprite_id ?? null, f.description ?? "")
     .first<Food>();
   return row!;
 }
 
 export async function updateFood(db: D1Database, id: number, patch: Partial<NewFood>): Promise<Food> {
   const before = await getFood(db, id);
-  const cols = ["name", "brand", "serving", "kcal", "protein_g", "carbs_g", "fat_g", "barcode"] as const;
+  const cols = ["name", "brand", "serving", "kcal", "protein_g", "carbs_g", "fat_g", "barcode", "description", "look"] as const;
   const sets: string[] = [];
   const values: unknown[] = [];
   for (const c of cols) {
@@ -117,10 +117,11 @@ export async function updateFood(db: D1Database, id: number, patch: Partial<NewF
       sets.push(`${c} = ?${values.length}`);
     }
   }
-  // Described differently now: draw it again from the new name and brand. Changing only the numbers keeps the picture.
-  const after = { name: patch.name ?? before.name, brand: patch.brand ?? before.brand };
-  if (spriteKey(spriteSubject(after)) !== spriteKey(spriteSubject({ name: before.name, brand: before.brand }))) {
-    sets.push("look = null", "sprite_id = null", "sprite_tried = null");
+  // Described differently now: draw it again. Changing only numbers, amounts or serving keeps the picture.
+  const after = { name: patch.name ?? before.name, brand: patch.brand ?? before.brand, description: patch.description ?? before.description };
+  if (spriteKey(spriteSubject(after)) !== spriteKey(spriteSubject({ ...before, look: null }))) {
+    sets.push("sprite_id = null", "sprite_tried = null");
+    if (patch.look === undefined) sets.push("look = null");
   }
   if (sets.length) {
     values.push(id);
@@ -149,6 +150,8 @@ export interface NewEntry extends Macros {
   date: string;
   food_id: number | null;
   name: string;
+  brand: string;
+  description: string;
   serving: string;
   servings: number;
   note: string;
@@ -158,10 +161,10 @@ export interface NewEntry extends Macros {
 export async function addEntry(db: D1Database, e: NewEntry): Promise<Entry> {
   const row = await db
     .prepare(
-      `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, photo_id, created_at)
-       values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) returning *`,
+      `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, photo_id, created_at, brand, description)
+       values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) returning *`,
     )
-    .bind(e.date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, e.photo_id, now())
+    .bind(e.date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, e.photo_id, now(), e.brand, e.description)
     .first<Entry>();
   if (e.food_id) await touchFood(db, e.food_id);
   return row!;
@@ -175,7 +178,7 @@ export async function getEntry(db: D1Database, id: number): Promise<Entry> {
 
 export async function updateEntry(db: D1Database, id: number, patch: Partial<NewEntry>): Promise<Entry> {
   await getEntry(db, id);
-  const cols = ["date", "name", "serving", "servings", "kcal", "protein_g", "carbs_g", "fat_g", "note"] as const;
+  const cols = ["date", "name", "brand", "description", "serving", "servings", "kcal", "protein_g", "carbs_g", "fat_g", "note"] as const;
   const sets: string[] = [];
   const values: unknown[] = [];
   for (const c of cols) {
@@ -210,12 +213,12 @@ async function entriesByIds(db: D1Database, ids: number[]): Promise<Entry[]> {
 export async function copyEntries(db: D1Database, ids: number[], dates: string[]): Promise<number> {
   const source = await entriesByIds(db, ids);
   const insert = db.prepare(
-    `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, photo_id, created_at)
-     values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
+    `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, photo_id, created_at, brand, description)
+     values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`,
   );
   const stamp = now();
   const statements = dates.flatMap((date) =>
-    source.map((e) => insert.bind(date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, e.photo_id, stamp)),
+    source.map((e) => insert.bind(date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, e.photo_id, stamp, e.brand, e.description)),
   );
   await runBatched(db, statements);
   return statements.length;

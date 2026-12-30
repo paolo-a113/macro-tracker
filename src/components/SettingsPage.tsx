@@ -4,6 +4,7 @@ import { api } from "../api.ts";
 import { addDays, todayStr } from "../dates.ts";
 import { fmt } from "../format.ts";
 import type { Macros } from "../types.ts";
+import { MacroIcon, Pcf } from "./Macros.tsx";
 
 const FIELDS = [
   ["kcal", "Calories", "at most"],
@@ -54,7 +55,7 @@ export function SettingsPage() {
           {FIELDS.map(([k, label, rule]) => (
             <label key={k}>
               <span>
-                {label} <em>{rule}</em>
+                {k !== "kcal" && <MacroIcon kind={k[0] as "p" | "c" | "f"} />} {label} <em>{rule}</em>
               </span>
               <input inputMode="decimal" value={values[k]} onChange={(e) => setValues({ ...values, [k]: e.target.value })} />
             </label>
@@ -72,7 +73,7 @@ export function SettingsPage() {
           <ul className="history">
             {history.map((h) => (
               <li key={h.effective_from}>
-                <b>{h.effective_from}</b> · {fmt(h.kcal)} kcal · P {fmt(h.protein_g)} C {fmt(h.carbs_g)} F {fmt(h.fat_g)}
+                <b>{h.effective_from}</b> · {fmt(h.kcal)} kcal · <Pcf p={h.protein_g} c={h.carbs_g} f={h.fat_g} />
               </li>
             ))}
           </ul>

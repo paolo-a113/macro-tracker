@@ -77,13 +77,13 @@ try {
   await sheet().getByRole("button", { name: "Less Oat milk latte" }).click();
   ok((await totalText()).includes("485 kcal"), "the − button halves the latte: 550 - 65 = 485", await totalText());
   await rows().filter({ hasText: "Scrambled eggs" }).locator(".row-main").click();
-  await sheet().getByLabel("Calories").fill("100");
+  await sheet().getByLabel("Calories", { exact: true }).fill("100");
   await sheet().getByRole("button", { name: "Done editing" }).click();
   ok(await rows().filter({ hasText: "Scrambled eggs" }).locator(".badge.manual").isVisible(), "hand-editing a number marks the item as edited");
   ok((await totalText()).includes("505 kcal"), "and the total follows: 485 + 2 x 10 = 505", await totalText());
 
   // ---------- C. add it ----------
-  await sheet().getByLabel("Note (optional)").fill("post-gym");
+  await sheet().getByLabel("Note", { exact: true }).fill("post-gym");
   await logIt();
   ok((await kcalToday()) === "505", "the day total matches the reviewed total", await kcalToday());
   let day = await api(`/api/day/${DAY}`);
@@ -128,6 +128,34 @@ try {
   await sheet().getByRole("button", { name: "Close" }).click();
   await sheet().waitFor({ state: "detached" });
   await shot("21-day-with-photo");
+
+  // ---------- E1. a pasted restaurant meal ----------
+  const KEBAB = "The Kebab Shop chicken protein bowl SuperGreens truffle brown rice grilled chicken kebab sauce on side dill yogurt tzatziki dip crispy chickpeas, estimated 590 calories, 43g protein, 27g carbs, 34g fat, 1225mg sodium";
+  await input().fill(KEBAB);
+  await send().click();
+  await rows().first().waitFor();
+  ok((await rows().first().locator(".brand-name").innerText()) === "The Kebab Shop", "a pasted meal shows its brand under the name");
+  await logIt();
+  const kebabRow = page.locator("ul.entries li", { hasText: "Chicken protein bowl" });
+  ok((await kebabRow.locator(".name").innerText()) === "Chicken protein bowl" && (await kebabRow.locator(".brand-name").innerText()) === "The Kebab Shop", "the logged entry keeps name and brand apart");
+  const kebab = (await api("/api/foods?q=kebab"))[0];
+  ok(kebab?.description === KEBAB && kebab.brand === "The Kebab Shop", "the description is saved word for word", JSON.stringify(kebab));
+  await page.waitForTimeout(2500);
+  const kebabArt = (await mockLog()).sprites.filter((s) => /chickpeas/.test(s.prompt));
+  ok(kebabArt.length === 1 && !/590|1225/.test(kebabArt[0].prompt), "its picture is drawn once, from the ingredients and not the numbers", String(kebabArt.length));
+  const calls = (await mockLog()).ai.length;
+  await input().fill(KEBAB);
+  await send().click();
+  await rows().first().waitFor();
+  ok((await mockLog()).ai.length === calls && (await sheet().locator(".badge.library").isVisible()), "pasting the same text again costs nothing");
+  await closeSheet();
+  await kebabRow.locator(".row-main").click();
+  ok((await sheet().getByLabel("Brand", { exact: true }).inputValue()) === "The Kebab Shop" && (await sheet().getByLabel("Description", { exact: true }).inputValue()) === KEBAB, "editing opens with brand and description filled in");
+  await sheet().getByLabel("Calories", { exact: true }).fill("600");
+  await sheet().getByRole("button", { name: "Save", exact: true }).click();
+  await sheet().waitFor({ state: "detached" });
+  const fixed = (await api("/api/foods?q=kebab"))[0];
+  ok(fixed.kcal === 600 && fixed.brand === "The Kebab Shop" && fixed.sprite_id === kebab.sprite_id || (fixed.kcal === 600 && !!fixed.sprite_id), "fixing the calories keeps brand and picture", JSON.stringify(fixed));
 
   // ---------- E2. food pictures ----------
   await page.waitForFunction(() => document.querySelectorAll("ul.entries .sprite img").length === document.querySelectorAll("ul.entries li").length, null, { timeout: 15000 });

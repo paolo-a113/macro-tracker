@@ -37,6 +37,9 @@ function answer(prompt, imageCount) {
   if (lib) {
     return JSON.stringify({ items: [item({ name: lib[2].trim(), servings: /half/i.test(desc) ? 0.5 : 1, kcal: 99999, source: "library", food_id: Number(lib[1]) })] });
   }
+  if (/kebab shop/i.test(desc)) {
+    return JSON.stringify({ items: [item({ name: "Chicken protein bowl", brand: "The Kebab Shop", serving: "1 bowl", kcal: 590, protein_g: 43, carbs_g: 27, fat_g: 34, look: "Wide shallow bowl of greens, truffle brown rice, grilled chicken and crispy chickpeas, sauces in small dishes" })] });
+  }
   if (/eggs/i.test(desc)) {
     return JSON.stringify({ items: [
       item({ name: "Scrambled eggs", serving: "1 large egg", servings: 2, kcal: 90, protein_g: 6, carbs_g: 0.5, fat_g: 7, assumptions: "cooked in a little butter" }),

@@ -1,22 +1,25 @@
 import { Minus, Plus } from "lucide-react";
 import type { NewFood } from "../types.ts";
+import { MacroIcon } from "./Macros.tsx";
 
 export interface FoodValues {
   name: string;
   brand: string;
   serving: string;
+  description: string;
   kcal: string;
   protein_g: string;
   carbs_g: string;
   fat_g: string;
 }
 
-export const emptyFood: FoodValues = { name: "", brand: "", serving: "", kcal: "", protein_g: "", carbs_g: "", fat_g: "" };
+export const emptyFood: FoodValues = { name: "", brand: "", serving: "", description: "", kcal: "", protein_g: "", carbs_g: "", fat_g: "" };
 
-export const toValues = (f: { name: string; brand?: string; serving?: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number }): FoodValues => ({
+export const toValues = (f: { name: string; brand?: string; serving?: string; description?: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number }): FoodValues => ({
   name: f.name,
   brand: f.brand ?? "",
   serving: f.serving ?? "",
+  description: f.description ?? "",
   kcal: String(f.kcal),
   protein_g: String(f.protein_g),
   carbs_g: String(f.carbs_g),
@@ -39,7 +42,7 @@ export function parseFood(v: FoodValues, opts: { nameRequired?: boolean } = {}):
     if (!Number.isFinite(n) || n < 0) return `${label} must be a number, 0 or more.`;
     nums[key] = n;
   }
-  return { name, brand: v.brand.trim(), serving: v.serving.trim(), kcal: nums.kcal, protein_g: nums.protein_g, carbs_g: nums.carbs_g, fat_g: nums.fat_g };
+  return { name, brand: v.brand.trim(), serving: v.serving.trim(), description: v.description.trim(), kcal: nums.kcal, protein_g: nums.protein_g, carbs_g: nums.carbs_g, fat_g: nums.fat_g };
 }
 
 export function FoodForm(props: { values: FoodValues; onChange: (v: FoodValues) => void; hideName?: boolean }) {
@@ -51,39 +54,47 @@ export function FoodForm(props: { values: FoodValues; onChange: (v: FoodValues) 
         <>
           <label>
             Name
-            <input value={v.name} onChange={set("name")} placeholder="e.g. Chicken rice bowl" />
+            <input value={v.name} onChange={set("name")} placeholder="e.g. Chicken rice bowl" maxLength={120} />
           </label>
           <div className="row2">
             <label>
-              Brand (optional)
-              <input value={v.brand} onChange={set("brand")} />
+              Brand
+              <input value={v.brand} onChange={set("brand")} placeholder="Shop or maker" maxLength={60} />
             </label>
             <label>
               Serving size
-              <input value={v.serving} onChange={set("serving")} placeholder="1 bowl, 100 g…" />
+              <input value={v.serving} onChange={set("serving")} placeholder="1 bowl" maxLength={100} />
             </label>
           </div>
         </>
       )}
-      <p className="note">Macros per serving</p>
-      <div className="row4">
+      <div className="numbers">
         <label>
-          Calories
+          <span>Calories</span>
           <input inputMode="decimal" value={v.kcal} onChange={set("kcal")} />
         </label>
-        <label>
-          Protein g
-          <input inputMode="decimal" value={v.protein_g} onChange={set("protein_g")} />
-        </label>
-        <label>
-          Carbs g
-          <input inputMode="decimal" value={v.carbs_g} onChange={set("carbs_g")} />
-        </label>
-        <label>
-          Fat g
-          <input inputMode="decimal" value={v.fat_g} onChange={set("fat_g")} />
-        </label>
+        {(
+          [
+            ["protein_g", "Protein", "p"],
+            ["carbs_g", "Carbs", "c"],
+            ["fat_g", "Fat", "f"],
+          ] as const
+        ).map(([key, text, kind]) => (
+          <label key={key}>
+            <span>
+              <MacroIcon kind={kind} /> {text}
+            </span>
+            <input inputMode="decimal" aria-label={`${text} g`} value={v[key]} onChange={set(key)} />
+          </label>
+        ))}
       </div>
+      <p className="note">Per serving; protein, carbs and fat in grams.</p>
+      {!props.hideName && (
+        <label>
+          Description
+          <textarea aria-label="Description" rows={3} value={v.description} onChange={set("description")} placeholder="Ingredients, size, changes. The picture is drawn from this." maxLength={600} />
+        </label>
+      )}
     </div>
   );
 }
