@@ -283,6 +283,46 @@ try {
   await cal.getByRole("button", { name: "Close" }).click();
   await cal.getByRole("dialog").waitFor({ state: "detached" });
 
+  // ---------- dots, log today, every food ----------
+  for (let i = 0; i < 45; i++) await post("/api/foods", { name: `Extra food ${i}`, serving: "1", kcal: 10, protein_g: 1, carbs_g: 1, fat_g: 0 });
+  await post("/api/entries", { date: day(-4), servings: 1, note: "that day only", food: { ...bowl, name: "Big feast", kcal: 2600 } });
+  await cal.goto(BASE + "/?sky=22:30");
+  await cal.locator("ul.entries li").first().waitFor();
+  const todayBefore = Number(await kcalEaten(cal));
+  await cal.locator(".date-label").click();
+  const dots = cal.getByRole("dialog").locator(".calendar");
+  await dots.locator(".dot.on").first().waitFor();
+  const colour = async (n) => { const cell = dots.locator(`[data-date="${day(n)}"]`).last(); if (!(await cell.count())) { await dots.getByRole("button", { name: "Previous month" }).click(); await cal.waitForTimeout(600); } return cell.locator(".dot").evaluate((e) => getComputedStyle(e).backgroundColor); };
+  const [under, over] = [await colour(-2), await colour(-4)];
+  ok(under !== over && /, within/.test(await dots.locator(`[data-date="${day(-2)}"]`).last().getAttribute("aria-label")), "a day within the limit has a green dot", under);
+  ok(over === "rgb(255, 92, 92)", "a day over the limit has a red dot", over);
+  await cal.waitForTimeout(500);
+  await shot(cal, "n1-dots");
+  await dots.locator(`[data-date="${day(-4)}"]`).last().click();
+  await cal.getByRole("dialog").waitFor({ state: "detached" });
+  await cal.getByText("Big feast").click();
+  await cal.getByRole("button", { name: "Log today" }).waitFor();
+  await cal.waitForTimeout(600);
+  await shot(cal, "n2-log-today");
+  await checkContrast(cal, "old entry");
+  await cal.getByRole("button", { name: "Log today" }).click();
+  await cal.getByRole("button", { name: "View" }).waitFor();
+  await shot(cal, "n3-added");
+  ok((await cal.getByText("Big feast").count()) === 1, "the old day keeps its entry");
+  await cal.getByRole("button", { name: "View" }).click();
+  await cal.getByText("Big feast").waitFor();
+  await cal.waitForTimeout(900);
+  ok(Number(await kcalEaten(cal)) === todayBefore + 2600 && (await cal.locator("ul.entries li", { hasText: "Big feast" }).locator(".note-line").count()) === 0, "Log today adds it to today, without the old note", `${todayBefore} -> ${await kcalEaten(cal)}`);
+  await cal.getByText("Big feast").click();
+  await cal.getByRole("dialog").waitFor();
+  ok((await cal.getByRole("button", { name: "Log today" }).count()) === 0, "no Log today button on today's own food");
+  await cal.getByRole("button", { name: "Close" }).click();
+  await cal.getByRole("dialog").waitFor({ state: "detached" });
+  await cal.locator(".tabbar").getByRole("button", { name: "My foods" }).click();
+  await cal.waitForFunction(() => document.querySelectorAll("ul.list li").length > 45, null, { timeout: 8000 }).catch(() => {});
+  ok((await cal.locator("ul.list li").count()) > 45, "My foods lists every food, past the first 40", String(await cal.locator("ul.list li").count()));
+  await cal.locator(".tabbar").getByRole("button", { name: "Log" }).click();
+
   // ---------- the sky through the day ----------
   const tones = [];
   for (const [name, at] of [["sunrise", "07:25"], ["morning", "09:30"], ["noon", "12:15"], ["golden", "16:10"], ["sunset", "17:00"], ["dusk", "17:25"], ["night", "23:30"]]) {

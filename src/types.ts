@@ -49,6 +49,8 @@ export interface DayData {
 
 export interface DaySummary extends Macros {
   date: string;
+  /** The calorie limit in force that day, if one was set. */
+  limit: number | null;
 }
 
 export interface NewFood extends Macros {

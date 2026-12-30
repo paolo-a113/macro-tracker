@@ -1,6 +1,7 @@
-import { Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api.ts";
+import { todayStr } from "../dates.ts";
 import { fmt } from "../format.ts";
 import type { Entry } from "../types.ts";
 import { DateField } from "./Calendar.tsx";
@@ -10,7 +11,7 @@ import { FoodSprite } from "./FoodSprite.tsx";
 import { Pcf } from "./Macros.tsx";
 import { Sheet } from "./Sheet.tsx";
 
-export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged: () => void }) {
+export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged: () => void; onLoggedToday: () => void }) {
   const e = props.entry;
   const [servings, setServings] = useState(String(e.servings));
   const [note, setNote] = useState(e.note);
@@ -36,6 +37,24 @@ export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged
       props.onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save");
+      setBusy(false);
+    }
+  }
+
+  /** Logs what is on screen under today, leaving this entry as it was. A note about that day stays with it. */
+  async function logToday() {
+    const n = Number(servings);
+    if (!Number.isFinite(n) || n <= 0) return setError("Servings must be more than 0.");
+    const food = parseFood(values);
+    if (typeof food === "string") return setError(food);
+    setBusy(true);
+    try {
+      await api.logAgain({ from: e.id, date: todayStr(), servings: n, note: note === e.note ? "" : note, food });
+      props.onChanged();
+      props.onLoggedToday();
+      props.onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add it");
       setBusy(false);
     }
   }
@@ -71,6 +90,11 @@ export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged
             <button className="danger" aria-label="Delete entry" disabled={busy} onClick={remove}>
               <Trash2 />
             </button>
+            {e.date !== todayStr() && (
+              <button className="secondary" disabled={busy} onClick={logToday}>
+                <Plus /> Log today
+              </button>
+            )}
             <button className="primary" disabled={busy} onClick={save}>
               Save
             </button>

@@ -74,7 +74,7 @@ export function FoodSprite(props: { foodId?: number | null; spriteId?: string | 
   return (
     <span className={`sprite ${props.big ? "big" : ""}`} aria-hidden="true">
       {id && !broken ? (
-        <motion.img key={id} className="food" src={`/api/sprites/${id}`} alt="" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={liquid} onError={() => setBroken(true)} />
+        <motion.img key={id} className="food" loading="lazy" src={`/api/sprites/${id}`} alt="" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={liquid} onError={() => setBroken(true)} />
       ) : (
         <span className={`sprite-wait ${busy ? "breathe" : ""}`}>
           <Utensils />

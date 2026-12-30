@@ -91,7 +91,7 @@ export function FoodsPage() {
     let cancelled = false;
     const t = setTimeout(async () => {
       try {
-        const res = await api.foods(q);
+        const res = await api.foods(q, true);
         if (!cancelled) setFoods(res);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Could not load foods");

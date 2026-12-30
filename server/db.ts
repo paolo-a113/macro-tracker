@@ -68,7 +68,8 @@ export async function listDays(db: D1Database, from: string, to: string): Promis
     .prepare(
       `select date,
          round(sum(kcal * servings), 1) as kcal, round(sum(protein_g * servings), 1) as protein_g,
-         round(sum(carbs_g * servings), 1) as carbs_g, round(sum(fat_g * servings), 1) as fat_g
+         round(sum(carbs_g * servings), 1) as carbs_g, round(sum(fat_g * servings), 1) as fat_g,
+         (select kcal from targets where effective_from <= entries.date order by effective_from desc limit 1) as "limit"
        from entries where date >= ?1 and date <= ?2 group by date order by date`,
     )
     .bind(from, to)
@@ -135,9 +136,9 @@ export async function archiveFood(db: D1Database, id: number) {
   await db.prepare("update foods set archived = 1 where id = ?1").bind(id).run();
 }
 
-export async function searchFoods(db: D1Database, q: string): Promise<Food[]> {
+export async function searchFoods(db: D1Database, q: string, limit?: number): Promise<Food[]> {
   const { results: foods } = await db.prepare("select * from foods where archived = 0 limit 5000").all<Food>();
-  return rankFoods(foods, q);
+  return rankFoods(foods, q, {}, limit);
 }
 
 async function touchFood(db: D1Database, id: number) {

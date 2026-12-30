@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api.ts";
 import { addDays, dayOfMonth, daySubtitle, dayTitle, label, todayStr, weekDates, weekdayLetter } from "../dates.ts";
+import { dayDot } from "../dots.ts";
 import { entryMacros, fmt } from "../format.ts";
 import { Num, liquid, soft, spring } from "../motion.tsx";
 import { Bloom } from "./Bloom.tsx";
+import type { ToastAction } from "../App.tsx";
 import type { DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
 import { AddFood } from "./AddFood.tsx";
 import { DaySheet } from "./Calendar.tsx";
@@ -166,7 +168,7 @@ export function LogPage(props: {
   /** Goes up whenever anything is logged or changed, here or in the side panels. */
   version: number;
   reload: () => void;
-  say: (msg: string) => void;
+  say: (msg: string, action?: ToastAction) => void;
   onSettings: () => void;
 }) {
   const { date, setDate, version, reload, say } = props;
@@ -299,11 +301,11 @@ export function LogPage(props: {
 
       <div className="week">
         {weekDates(date).map((d) => (
-          <button key={d} className={`${d === date ? "sel" : ""} ${d === today ? "today" : ""}`} aria-label={`${label(d)}${week.has(d) ? ", logged" : ""}`} aria-pressed={d === date} onClick={() => setDate(d)}>
+          <button key={d} className={`${d === date ? "sel" : ""} ${d === today ? "today" : ""}`} aria-label={`${label(d)}${dayDot(week.get(d)).words}`} aria-pressed={d === date} onClick={() => setDate(d)}>
             {d === date && <motion.span className="glide" layoutId="day" transition={spring} />}
             <span className="wd">{weekdayLetter(d)}</span>
             <span className="dn">{dayOfMonth(d)}</span>
-            <span className={`dot ${week.has(d) ? "on" : ""}`} />
+            <span className={dayDot(week.get(d)).className} />
           </button>
         ))}
       </div>
@@ -414,7 +416,15 @@ export function LogPage(props: {
         {picking && <DaySheet key="day" title="Pick a day" value={date} onPick={setDate} onClose={() => setPicking(false)} />}
         {review && <ReviewSheet key="review" date={date} initial={review} onClose={() => setReview(null)} onLogged={reload} />}
         {adding && <AddFood key="add" date={date} onClose={() => setAdding(false)} onChanged={reload} />}
-        {editing && <EntrySheet key={`entry-${editing.id}`} entry={editing} onClose={() => setEditing(null)} onChanged={reload} />}
+        {editing && (
+          <EntrySheet
+            key={`entry-${editing.id}`}
+            entry={editing}
+            onClose={() => setEditing(null)}
+            onChanged={reload}
+            onLoggedToday={() => say("Added to today", { label: "View", run: () => setDate(todayStr()) })}
+          />
+        )}
         {dialog && (
           <DatesDialog
             key="dates"

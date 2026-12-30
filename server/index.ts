@@ -119,6 +119,19 @@ async function createEntry(db: D1Database, raw: any) {
   const note = str(raw.note, "note", { max: NOTE_MAX });
   const servings = num(raw.servings ?? 1, "servings", { min: 0.01, max: 1000 });
 
+  // Logging an earlier entry again: its own numbers and picture, with whatever was changed on screen.
+  if (raw.from !== undefined) {
+    const source = await store.getEntry(db, num(raw.from, "from", { min: 1 }));
+    const f = foodFields({ ...source, ...raw.food }, false) as NewFood;
+    const brand = f.brand ?? "";
+    const description = f.description ?? "";
+    // Renamed or described differently, it is a different food and gets its own picture.
+    const changed = f.name !== source.name || brand !== source.brand || description !== source.description;
+    const food_id = changed ? (await store.createFood(db, f)).id : source.food_id;
+    const { kcal, protein_g, carbs_g, fat_g } = f;
+    return store.addEntry(db, { date: entryDate, food_id, name: f.name, brand, description, serving: f.serving ?? "", servings, note, photo_id: null, kcal, protein_g, carbs_g, fat_g });
+  }
+
   if (raw.food_id !== undefined && raw.food_id !== null) {
     const food = await store.getFood(db, num(raw.food_id, "food_id", { min: 1 }));
     return store.addEntry(db, {
@@ -238,7 +251,7 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
   }
 
   if (method === "GET" && path === "/api/foods") {
-    return json(200, await store.searchFoods(db, url.searchParams.get("q") ?? ""));
+    return json(200, await store.searchFoods(db, url.searchParams.get("q") ?? "", url.searchParams.has("all") ? 5000 : undefined));
   }
   if (method === "POST" && path === "/api/foods") {
     return json(201, await store.createFood(db, foodFields(await body(req), false) as NewFood));

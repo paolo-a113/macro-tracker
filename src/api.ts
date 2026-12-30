@@ -51,12 +51,14 @@ export const api = {
   days: (from: string, to: string) => request<DaySummary[]>(`/api/days?from=${from}&to=${to}`),
 
   addEntry: (input: EntryInput) => request<Entry>("/api/entries", send("POST", input)),
+  logAgain: (input: { from: number; date: string; servings: number; note: string; food: NewFood }) => request<Entry>("/api/entries", send("POST", input)),
   updateEntry: (id: number, patch: Partial<Entry>) => request<Entry>(`/api/entries/${id}`, send("PATCH", patch)),
   deleteEntry: (id: number) => request(`/api/entries/${id}`, send("DELETE")),
   copy: (ids: number[], dates: string[]) => request<{ created: number }>("/api/entries/copy", send("POST", { ids, dates })),
   move: (ids: number[], date: string) => request<{ moved: number }>("/api/entries/move", send("POST", { ids, date })),
 
-  foods: (q: string) => request<Food[]>(`/api/foods?q=${encodeURIComponent(q)}`),
+  /** The best 40 matches, or with `all`, every one. */
+  foods: (q: string, all = false) => request<Food[]>(`/api/foods?q=${encodeURIComponent(q)}${all ? "&all" : ""}`),
   /** Draws the food's picture if it has none (or again, on request). Null: someone else is already drawing it. */
   sprite: (id: number, again = false) => request<{ sprite_id: string | null }>(`/api/foods/${id}/sprite`, send("POST", { again })),
   createFood: (f: NewFood) => request<Food>("/api/foods", send("POST", f)),

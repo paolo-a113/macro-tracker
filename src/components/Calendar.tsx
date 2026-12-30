@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { api } from "../api.ts";
 import { addDays, addMonths, dayOfMonth, fullDate, longDate, monthGrid, monthName, monthTitle, todayStr, weekdayLetter } from "../dates.ts";
+import { dayDot } from "../dots.ts";
 import { spring } from "../motion.tsx";
 import type { DaySummary } from "../types.ts";
 import { Sheet } from "./Sheet.tsx";
@@ -24,7 +25,7 @@ export function useDays(from: string, to: string, version = 0) {
   return days;
 }
 
-/** A month at a time, with a dot under every logged day. Swipe, use the arrows, or tap the title to jump further. */
+/** A month at a time, with a green or red dot under every logged day. Swipe, use the arrows, or tap the title to jump further. */
 export function Calendar(props: {
   selected: string[];
   /** Shade everything between the first and last selected day. */
@@ -138,13 +139,13 @@ export function Calendar(props: {
                       data-date={d}
                       tabIndex={d === stop ? 0 : -1}
                       className={`${inMonth(d) ? "" : "out"} ${d === today ? "today" : ""} ${on ? "sel" : ""} ${between ? "between" : ""}`}
-                      aria-label={`${fullDate(d)}${days.has(d) ? ", food logged" : ""}`}
+                      aria-label={`${fullDate(d)}${dayDot(days.get(d)).words}`}
                       aria-pressed={on}
                       onClick={() => props.onPick(d)}
                     >
                       {on && <motion.span className="glide" layoutId={selected.length === 1 ? `${glide}-day` : `${glide}-${d}`} transition={spring} />}
                       <span className="n">{dayOfMonth(d)}</span>
-                      <span className={`dot ${days.has(d) ? "on" : ""}`} />
+                      <span className={dayDot(days.get(d)).className} />
                     </button>
                   );
                 })}

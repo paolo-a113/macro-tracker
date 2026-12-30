@@ -45,6 +45,11 @@ UTC day, and only when something new must be drawn:
 The day opens with what is left; tap it to see what was eaten. Protein is a goal: its bucket fills up and blooms once reached. Calories, carbs and fat are limits: they start full, drain as you eat, turn
 butter-yellow in the last 10% and rose when you go over.
 
+### Days and foods
+
+A dot under a logged day is green when it stayed within that day's calorie limit and red when it went over. Opening food from another
+day offers **Log today**, which adds it to today and leaves the old day alone.
+
 ### AI setup
 
 The app works without AI (search, manual entry, barcodes). To turn on describing and photographing, set a pay-as-you-go key:

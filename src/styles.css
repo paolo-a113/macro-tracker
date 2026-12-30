@@ -151,7 +151,11 @@ button.link { display: inline-flex; align-items: center; gap: 6px; background: n
 .week .sel .wd, .week .sel .dn { color: var(--on-lavender); }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
 .dot.on { background: var(--mint); }
-.week .sel .dot.on { background: var(--on-lavender); }
+.dot.on.over { background: #ff5c5c; }
+.dot.on.nogoal { background: #9d8fb0; }
+.week .sel .dot.on, .cal .sel .dot.on { background: #0b6b39; }
+.week .sel .dot.on.over, .cal .sel .dot.on.over { background: #b00020; }
+.week .sel .dot.on.nogoal, .cal .sel .dot.on.nogoal { background: var(--on-lavender); }
 .jump { align-self: center; margin: -6px 0; }
 
 /* totals: calories left, then a bucket per macro. --tall is the height of both. */
@@ -300,6 +304,8 @@ ul.history li { padding: 4px 0; }
 .sheet-foot .total { padding: 0 2px; }
 .footrow { display: flex; gap: 10px; }
 .footrow .danger { flex: none; width: 58px; padding: 0; }
+.footrow .secondary { white-space: nowrap; padding: 12px 8px; }
+.toast button { border: 0; border-radius: 999px; background: #22152f; color: #fff; font-weight: 700; min-height: 36px; padding: 6px 14px; margin: -7px -12px -7px 4px; }
 
 /* review */
 .ritem { background: #ffffff0d; border-radius: var(--radius); padding: 10px 12px 14px 18px; margin-bottom: 12px; box-shadow: var(--edge); }
@@ -348,7 +354,6 @@ ul.history li { padding: 4px 0; }
 .cal button.sel, .cal button.sel .n { color: var(--on-lavender); }
 .cal button.between { background: var(--lavender-soft); border-radius: 0; }
 .cal button .dot { position: absolute; left: 50%; bottom: 7px; margin-left: -2.5px; width: 5px; height: 5px; }
-.cal .sel .dot.on { background: var(--on-lavender); }
 @media (hover: hover) { .cal button:not(.sel):hover { background: var(--lavender-soft); } }
 .cal-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px 0; }
 .cal-months button { height: 56px; border: 0; border-radius: 999px; background: #ffffff0d; font-weight: 700; }

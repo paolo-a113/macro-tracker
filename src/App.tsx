@@ -11,6 +11,11 @@ import { todayStr } from "./dates.ts";
 import { soft, spring } from "./motion.tsx";
 import { DESKTOP, useMedia } from "./useMedia.ts";
 
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 type Tab = "log" | "foods" | "settings";
 const TABS = [
   ["log", "Log", NotebookPen],
@@ -22,15 +27,15 @@ export function App() {
   const [tab, setTab] = useState<Tab>("log");
   const [date, setDate] = useState(todayStr());
   const [version, setVersion] = useState(0);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState<{ msg: string; action?: ToastAction } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const desktop = useMedia(DESKTOP);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  const say = useCallback((msg: string) => {
-    setToast(msg);
+  const say = useCallback((msg: string, action?: ToastAction) => {
+    setToast({ msg, action });
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(""), 3500);
+    toastTimer.current = window.setTimeout(() => setToast(null), action ? 5000 : 3500);
   }, []);
   const go = (next: Tab) => {
     setTab(next);
@@ -122,7 +127,17 @@ export function App() {
         <AnimatePresence>
           {toast && (
             <motion.div key="toast" className="toast" role="status" {...soft}>
-              {toast}
+              {toast.msg}
+              {toast.action && (
+                <button
+                  onClick={() => {
+                    toast.action!.run();
+                    setToast(null);
+                  }}
+                >
+                  {toast.action.label}
+                </button>
+              )}
             </motion.div>
           )}
         </AnimatePresence>,
