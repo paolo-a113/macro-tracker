@@ -122,7 +122,7 @@ try {
   ok(lum === "rgb(21, 12, 30)", "the page itself is dark, so nothing flashes light", lum);
 
   const paneBox = await phone.locator(".totals").boundingBox();
-  ok(paneBox.height <= 170, "phone: the calorie pane is one compact row", `${paneBox.height}px`);
+  ok(paneBox.height <= 134, "phone: the calorie pane is one compact row", `${paneBox.height}px`);
   ok((await phone.locator(".totals .eaten").count()) === 0 && !/eaten|max|least/.test(await phone.locator(".totals").innerText()), "the pane only shows what is left");
   await phone.locator(".pane").click();
   await phone.waitForTimeout(700);
