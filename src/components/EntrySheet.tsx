@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "../api.ts";
 import { fmt } from "../format.ts";
 import type { Entry } from "../types.ts";
+import { DateField } from "./Calendar.tsx";
 import { FoodForm, Stepper, parseFood, toValues } from "./FoodForm.tsx";
 import type { FoodValues } from "./FoodForm.tsx";
 import { FoodSprite } from "./FoodSprite.tsx";
@@ -25,7 +26,6 @@ export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged
   async function save() {
     const n = Number(servings);
     if (!Number.isFinite(n) || n <= 0) return setError("Servings must be more than 0.");
-    if (!date) return setError("Pick a date.");
     const food = parseFood(values);
     if (typeof food === "string") return setError(food);
     setBusy(true);
@@ -102,10 +102,7 @@ export function EntrySheet(props: { entry: Entry; onClose: () => void; onChanged
           Note
           <input value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="pre-workout, shared, anything…" maxLength={200} />
         </label>
-        <label>
-          Day
-          <input type="date" value={date} onChange={(ev) => setDate(ev.target.value)} />
-        </label>
+        <DateField label="Day" value={date} onChange={setDate} />
       </div>
     </Sheet>
   );

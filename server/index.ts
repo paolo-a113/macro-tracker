@@ -164,7 +164,11 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
 
   let m: RegExpMatchArray | null;
 
-  if (method === "GET" && path === "/api/config") return json(200, await aiStatus(env, db));
+  if (method === "GET" && path === "/api/config") {
+    // Roughly where this phone is (city level, from Cloudflare), so the sky follows the real sunset. Never stored.
+    const near = (v: unknown) => (Number.isFinite(Number(v ?? NaN)) ? Math.round(Number(v)) : null);
+    return json(200, { ...(await aiStatus(env, db)), lat: near(req.cf?.latitude), lon: near(req.cf?.longitude) });
+  }
 
   if (method === "GET" && (m = path.match(/^\/api\/photos\/([0-9a-f-]{36})$/))) return photoResponse(db, m[1]);
 

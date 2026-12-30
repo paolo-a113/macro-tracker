@@ -67,3 +67,11 @@ export const monthGrid = (date: string) => {
   const first = weekDates(date.slice(0, 8) + "01")[0];
   return Array.from({ length: 42 }, (_, i) => addDays(first, i));
 };
+
+/** "Tue, Dec 29", with the year only when it is not this one. */
+export const longDate = (date: string) =>
+  parse(date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: date.slice(0, 4) === todayStr().slice(0, 4) ? undefined : "numeric" });
+
+export const fullDate = (date: string) => parse(date).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+
+export const monthName = (date: string) => parse(date).toLocaleDateString(undefined, { month: "short" });

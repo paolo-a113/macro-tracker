@@ -1,65 +1,18 @@
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
-import { addMonths, dayOfMonth, label, monthGrid, monthTitle, todayStr, weekDates, weekdayLetter } from "../dates.ts";
+import { weekDates, weekdayLetter } from "../dates.ts";
 import { fmt } from "../format.ts";
 import { liquid } from "../motion.tsx";
+import { Calendar, useDays } from "./Calendar.tsx";
 import { FoodSprite } from "./FoodSprite.tsx";
-import type { DaySummary, Food } from "../types.ts";
-
-/** Daily totals for a range, keyed by date. Keeps the previous range on screen until the next one arrives. */
-function useDays(from: string, to: string, version: number) {
-  const [days, setDays] = useState<Map<string, DaySummary>>(new Map());
-  useEffect(() => {
-    let cancelled = false;
-    api.days(from, to).then(
-      (d) => !cancelled && setDays(new Map(d.map((x) => [x.date, x]))),
-      () => {},
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [from, to, version]);
-  return days;
-}
+import type { Food } from "../types.ts";
 
 export function MonthCalendar(props: { date: string; version: number; onPick: (d: string) => void }) {
-  const [month, setMonth] = useState(props.date);
-  useEffect(() => setMonth(props.date), [props.date]);
-  const grid = monthGrid(month);
-  const days = useDays(grid[0], grid[41], props.version);
-  const today = todayStr();
   return (
     <section className="card side-cal" aria-label="Calendar">
-      <div className="cal-head">
-        <button className="round" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}>
-          <ChevronLeft />
-        </button>
-        <h3>{monthTitle(month)}</h3>
-        <button className="round" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}>
-          <ChevronRight />
-        </button>
-      </div>
-      <div className="cal">
-        {grid.slice(0, 7).map((d) => (
-          <span key={d} className="wd">
-            {weekdayLetter(d)}
-          </span>
-        ))}
-        {grid.map((d) => (
-          <button
-            key={d}
-            className={`${d.slice(0, 7) === month.slice(0, 7) ? "" : "out"} ${d === today ? "today" : ""} ${d === props.date ? "sel" : ""}`}
-            aria-label={`${label(d)}${days.has(d) ? ", logged" : ""}`}
-            aria-pressed={d === props.date}
-            onClick={() => props.onPick(d)}
-          >
-            {dayOfMonth(d)}
-            <span className={`dot ${days.has(d) ? "on" : ""}`} />
-          </button>
-        ))}
-      </div>
+      <Calendar selected={[props.date]} version={props.version} onPick={props.onPick} />
     </section>
   );
 }

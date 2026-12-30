@@ -1,6 +1,6 @@
-import { X } from "lucide-react";
 import { useState } from "react";
-import { addDays, label, nextWeekdays, todayStr } from "../dates.ts";
+import { addDays, nextWeekdays, todayStr } from "../dates.ts";
+import { Calendar } from "./Calendar.tsx";
 import { Sheet } from "./Sheet.tsx";
 
 export function DatesDialog(props: {
@@ -38,9 +38,19 @@ export function DatesDialog(props: {
 
   const noun = `${props.count} ${props.count === 1 ? "item" : "items"}`;
   return (
-    <Sheet title={`${single ? "Move" : "Copy"} ${noun} to…`} onClose={props.onCancel}>
+    <Sheet title={`${single ? "Move" : "Copy"} ${noun} to…`}
+      onClose={props.onCancel}
+      footer={
+        <>
+          {error && <p className="error">{error}</p>}
+          <button className="primary" disabled={busy || dates.length === 0} onClick={go}>
+            {dates.length === 0 ? "Pick a day first" : `${single ? "Move" : "Copy"} to ${dates.length} ${dates.length === 1 ? "day" : "days"}`}
+          </button>
+        </>
+      }
+    >
       <div className="form">
-        <p className="muted">Any day works, including past days.</p>
+        <p className="muted">{single ? "Tap any day, past or future." : "Tap every day you want it on, past or future."}</p>
         <div className="chips">
           {quick.map(([text, list]) => (
             <button key={text} className="chip" onClick={() => (single ? pick(list) : pick([...dates, ...list]))}>
@@ -48,22 +58,7 @@ export function DatesDialog(props: {
             </button>
           ))}
         </div>
-        <label>
-          Pick a date
-          <input type="date" value="" onChange={(e) => e.target.value && (single ? pick([e.target.value]) : pick([...dates, e.target.value]))} />
-        </label>
-        <div className="chips">
-          {dates.length === 0 && <span className="muted">No dates chosen yet.</span>}
-          {dates.map((d) => (
-            <button key={d} className="chip on" onClick={() => toggle(d)} title="Remove">
-              {label(d)} <X />
-            </button>
-          ))}
-        </div>
-        {error && <p className="error">{error}</p>}
-        <button className="primary" disabled={busy || dates.length === 0} onClick={go}>
-          {dates.length === 0 ? "Pick a day first" : `${single ? "Move" : "Copy"} to ${dates.length} ${dates.length === 1 ? "day" : "days"}`}
-        </button>
+        <Calendar selected={dates} open={dates.length ? undefined : props.baseDate} onPick={(d) => (single ? pick([d]) : toggle(d))} />
       </div>
     </Sheet>
   );

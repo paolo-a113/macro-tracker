@@ -3,6 +3,7 @@
 // (see .dev.vars.example). Run after `npm run dev`: npm run test:e2e
 import { readFileSync } from "node:fs";
 import { chromium, devices } from "playwright-core";
+import { openDay } from "./dates.mjs";
 import { start as startMock } from "./mock-ai.mjs";
 
 const BASE = process.env.E2E_URL ?? "http://localhost:5173";
@@ -40,7 +41,7 @@ const logIt = async () => { await sheet().getByRole("button", { name: /^Add to /
 try {
   await page.goto(BASE);
   await page.waitForSelector(".datebar");
-  await page.locator(".date-label input").fill(DAY);
+  await openDay(page, DAY);
   await page.waitForTimeout(400);
 
   ok(await page.getByText(/isn't set up/).count() === 0, "AI is configured, so there is no 'not set up' notice");
@@ -158,16 +159,16 @@ try {
   ok(fixed.kcal === 600 && fixed.brand === "The Kebab Shop" && fixed.sprite_id === kebab.sprite_id || (fixed.kcal === 600 && !!fixed.sprite_id), "fixing the calories keeps brand and picture", JSON.stringify(fixed));
 
   // ---------- E2. food pictures ----------
-  await page.waitForFunction(() => document.querySelectorAll("ul.entries .sprite img").length === document.querySelectorAll("ul.entries li").length, null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelectorAll("ul.entries .sprite img.food").length === document.querySelectorAll("ul.entries li").length, null, { timeout: 15000 });
   const entriesNow = await page.locator("ul.entries li").count();
-  ok(await page.locator("ul.entries .sprite img").evaluateAll((i) => i.every((x) => x.naturalWidth > 0)), `every logged food gets its picture (${entriesNow})`);
+  ok(await page.locator("ul.entries .sprite img.food").evaluateAll((i) => i.every((x) => x.naturalWidth > 0)), `every logged food gets its picture (${entriesNow})`);
   const drawn = (await mockLog()).sprites.length;
   await page.reload();
-  await page.locator("ul.entries .sprite img").first().waitFor({ timeout: 8000 }).catch(() => {});
+  await page.locator("ul.entries .sprite img.food").first().waitFor({ timeout: 8000 }).catch(() => {});
   await page.locator(".tabbar").getByRole("button", { name: "My foods" }).click();
   await page.locator("ul.list li").first().waitFor();
   await page.waitForTimeout(1500);
-  ok((await page.locator("ul.list .sprite img").count()) >= 1, "My foods shows the same pictures");
+  ok((await page.locator("ul.list .sprite img.food").count()) >= 1, "My foods shows the same pictures");
   const names = (await api("/api/foods?q=")).map((f) => f.name);
   const after = (await mockLog()).sprites;
   ok(after.length >= drawn && new Set(after.map((s) => s.prompt)).size === after.length, "no picture is ever paid for twice", `${after.length} drawings, ${names.length} foods`);
@@ -177,17 +178,17 @@ try {
   const shared = await post(`/api/foods/${twin.id}/sprite`, {});
   ok(shared.sprite_id === rice.sprite_id && (await mockLog()).sprites.length === after.length, "a food with the same name reuses the picture for free");
   await page.locator("ul.list li", { hasText: "Grilled chicken" }).locator(".row-main").click();
-  const before = await sheet().locator(".sprite img").getAttribute("src");
+  const before = await sheet().locator(".sprite img.food").getAttribute("src");
   await page.waitForTimeout(400);
   await sheet().getByRole("button", { name: "Draw a new picture" }).click();
   await page.waitForTimeout(1200);
-  const redrawn = await sheet().locator(".sprite img").getAttribute("src");
+  const redrawn = await sheet().locator(".sprite img.food").getAttribute("src");
   ok(redrawn !== before || (await sheet().getByText(/just drawn/).isVisible()), "a picture can be redrawn on request (or says to wait)");
   await sheet().getByRole("button", { name: "Close" }).click();
   await sheet().waitFor({ state: "detached" });
   ok((await fetch(BASE + `/api/sprites/${rice.sprite_id}`)).headers.get("cache-control").includes("immutable"), "pictures are cached for good, so they load once");
   await page.locator(".tabbar").getByRole("button", { name: "Log" }).click();
-  await page.locator(".date-label input").fill(DAY);
+  await openDay(page, DAY);
   await page.waitForTimeout(500);
 
   // ---------- F. nutrition label ----------

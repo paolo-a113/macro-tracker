@@ -43,7 +43,7 @@ export interface ParseRequest {
 }
 
 export const api = {
-  config: () => request<{ ai: boolean; remaining: number }>("/api/config"),
+  config: () => request<{ ai: boolean; remaining: number; lat: number | null; lon: number | null }>("/api/config"),
   parse: (r: ParseRequest) => request<ParseResult>("/api/parse", send("POST", r)),
   log: (b: { date: string; items: ParsedItem[]; note?: string; photo_id?: string }) => request<{ entries: Entry[] }>("/api/log", send("POST", b)),
 

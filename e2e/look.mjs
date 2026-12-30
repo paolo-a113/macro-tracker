@@ -2,6 +2,7 @@
 // painted behind it, and animations that must not block taps. Also saves screenshots when SHOTS is set.
 // Needs the dev server on a local database with the mock config (.dev.vars.example), like the other browser tests.
 import { chromium, devices, webkit } from "playwright-core";
+import { pickDay } from "./dates.mjs";
 import { start as startMock } from "./mock-ai.mjs";
 
 const BASE = process.env.E2E_URL ?? "http://localhost:5173";
@@ -24,7 +25,7 @@ const open = async (options) => {
   const page = await (await browser.newContext(options)).newPage();
   page.on("pageerror", (e) => problems.push(e.message));
   page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
-  await page.goto(BASE);
+  await page.goto(BASE + "/?sky=22:30"); // a fixed night sky, so runs are comparable
   await page.locator(".ring").waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(1500);
@@ -116,8 +117,6 @@ try {
   const low = await level();
   ok(Math.abs(low - (1 - 80 / 150) * 0.77) < 0.02, "liquid level matches protein eaten (80 of 150g)", String(low));
   ok((await phone.locator(".bloom, .splash").count()) === 0, "no flower or ripple before there is a reason");
-  const widest = await phone.locator(".date-label span").evaluate((e) => { const c = e.cloneNode(); c.textContent = "Wednesday"; c.style.cssText = "position:absolute;width:max-content"; e.after(c); const right = c.getBoundingClientRect().right; c.remove(); return right; });
-  ok(widest < (await phone.locator(".moon").boundingBox()).x, "the longest day name does not touch the moon", String(widest));
   const lum = await phone.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
   ok(lum === "rgb(21, 12, 30)", "the page itself is dark, so nothing flashes light", lum);
 
@@ -172,7 +171,7 @@ try {
   await phone.locator("ul.entries .row-main").first().click();
   await phone.waitForTimeout(700);
   await shot(phone, "m6-entry");
-  const fields = await Promise.all(["Name", "Brand", "Calories", "Protein g", "Carbs g", "Fat g", "Description", "Note", "Day"].map((l) => phone.getByRole("dialog").getByLabel(l, { exact: true }).count()));
+  const fields = await Promise.all(["Name", "Brand", "Calories", "Protein g", "Carbs g", "Fat g", "Description", "Note", /^Day: /].map((l) => phone.getByRole("dialog").getByLabel(l, { exact: typeof l === "string" }).count()));
   ok(fields.every((n) => n === 1), "tapping a food shows every field at once", JSON.stringify(fields));
   await phone.getByRole("button", { name: "Close" }).click();
   await phone.getByRole("dialog").waitFor({ state: "detached" });
@@ -207,14 +206,16 @@ try {
   for (const width of [390, 320]) {
     const page = await (await safari.newContext({ ...devices["iPhone 14"], viewport: { width, height: 740 } })).newPage();
     await page.goto(BASE);
-    const spill = () => page.evaluate(() => [...document.querySelectorAll("[role=dialog] input, [role=dialog] textarea, main .card input, main .card button")].filter((i) => i.offsetParent && !i.closest(".date-label")).filter((i) => { const c = i.closest("[role=dialog], .card").getBoundingClientRect(); const r = i.getBoundingClientRect(); return r.right > c.right - 8 || r.left < c.left + 6; }).map((i) => i.ariaLabel || i.type || i.innerText));
+    const spill = () => page.evaluate(() => [...document.querySelectorAll("[role=dialog] input, [role=dialog] textarea, main .card input, main .card button, .calendar button")].filter((i) => i.offsetParent && !i.closest(".date-label")).filter((i) => { const c = i.closest("[role=dialog], .card").getBoundingClientRect(); const r = i.getBoundingClientRect(); return r.right > c.right - 8 || r.left < c.left + 6; }).map((i) => i.ariaLabel || i.type || i.innerText));
     await page.locator(".tabbar").getByRole("button", { name: "Settings" }).click();
+    for (const f of [/^Applies from: /, /^Days: /]) await page.getByRole("button", { name: f }).click();
     await page.waitForTimeout(900);
     const settings = await spill();
     await shot(page, `w${width}-settings`, true);
     await page.locator(".tabbar").getByRole("button", { name: "Log" }).click();
     await page.locator("ul.entries .row-main").first().click();
     await page.getByRole("dialog").waitFor();
+    await page.getByRole("dialog").getByRole("button", { name: /^Day: / }).click();
     await page.waitForTimeout(900);
     const edit = await spill();
     await shot(page, `w${width}-edit`);
@@ -227,6 +228,71 @@ try {
   const covered = (page) => page.evaluate(() => { const b = document.querySelector(".bloom").getBoundingClientRect(); return [...document.querySelectorAll(".macro.p .lbl, .macro.p .val, .macro.p .of")].filter((e) => { const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(); return t.right > b.left + 3 && t.bottom > b.top + 4 && t.top < b.bottom - 4; }).map((e) => e.innerText); });
   ok((await covered(tiny)).length === 0, "smallest phone: the flower covers no text", JSON.stringify(await covered(tiny)));
   ok(await tiny.locator(".macro .val, .macro .of").evaluateAll((m) => m.every((x) => x.scrollWidth <= x.clientWidth)), "smallest phone: macros fit their tiles");
+
+  // ---------- calendar ----------
+  const cal = await open({ ...devices["iPhone 14"] });
+  ok((await cal.locator('input[type="date"]').count()) === 0, "no native date fields left");
+  await cal.locator(".date-label").click();
+  const box = cal.getByRole("dialog").locator(".calendar");
+  await box.locator(".dot.on").first().waitFor();
+  await cal.waitForTimeout(600);
+  await shot(cal, "k1-day");
+  await checkContrast(cal, "calendar");
+  ok((await box.locator(`[data-date="${day(-1)}"] .dot.on, [data-date="${day(-2)}"] .dot.on`).count()) >= 1, "logged days have a dot");
+  await box.locator(`[data-date="${day(0)}"]`).focus();
+  await cal.keyboard.press("ArrowUp");
+  await cal.waitForTimeout(500);
+  ok((await cal.evaluate(() => document.activeElement?.dataset.date)) === day(-7), "arrow keys move through the days", String(await cal.evaluate(() => document.activeElement?.dataset.date)));
+  await box.locator(".cal-title").click();
+  await cal.waitForTimeout(300);
+  await shot(cal, "k2-months");
+  await box.locator(".cal-title").click();
+  await pickDay(box, "2024-02-29");
+  await cal.getByRole("dialog").waitFor({ state: "detached" });
+  ok(/February 29, 2024/.test(await cal.locator(".date-label small").innerText()), "one tap opens a day years back and closes the calendar", await cal.locator(".date-label small").innerText());
+  await cal.getByRole("button", { name: "Jump to today" }).click();
+  await cal.locator("ul.entries li").first().waitFor();
+  await cal.getByRole("button", { name: "Day options" }).click();
+  await cal.getByRole("button", { name: "Copy day to…" }).click();
+  await cal.waitForTimeout(700);
+  const many = cal.getByRole("dialog").locator(".calendar");
+  for (const n of [-3, -5, -6]) { const cell = many.locator(`[data-date="${day(n)}"]`).last(); if (await cell.count()) await cell.click(); else { await many.getByRole("button", { name: "Previous month" }).click(); await cal.waitForTimeout(500); await many.locator(`[data-date="${day(n)}"]`).last().click(); } }
+  await cal.waitForTimeout(500);
+  await shot(cal, "k3-copy");
+  ok(await cal.getByRole("button", { name: "Copy to 3 days" }).isVisible(), "several days can be tapped to copy to, with the button always in view");
+  await cal.getByRole("button", { name: "Close" }).click();
+  await cal.getByRole("dialog").waitFor({ state: "detached" });
+  await cal.locator("ul.entries .row-main").first().click();
+  await cal.getByLabel("Note", { exact: true }).fill("keep me");
+  await cal.getByRole("button", { name: /^Day: / }).click();
+  await cal.waitForTimeout(700);
+  await shot(cal, "k4-edit");
+  await cal.getByRole("dialog").locator(`[data-date="${day(-1)}"]`).last().click();
+  ok((await cal.getByLabel("Note", { exact: true }).inputValue()) === "keep me" && (await cal.getByRole("dialog").count()) === 1, "changing an entry's day keeps the rest of the form");
+  await cal.getByRole("button", { name: "Close" }).click();
+  await cal.getByRole("dialog").waitFor({ state: "detached" });
+
+  // ---------- the sky through the day ----------
+  const tones = [];
+  for (const [name, at] of [["sunrise", "07:25"], ["morning", "09:30"], ["noon", "12:15"], ["golden", "16:10"], ["sunset", "17:00"], ["dusk", "17:25"], ["night", "23:30"]]) {
+    await cal.goto(BASE + "/?sky=" + at);
+    await cal.locator("ul.entries li").first().waitFor();
+    await cal.waitForTimeout(1500);
+    await shot(cal, "sky-" + name);
+    await checkContrast(cal, `${name} sky`);
+    tones.push(await cal.evaluate(() => getComputedStyle(document.documentElement).backgroundColor));
+    const orb = await cal.locator(".orb").boundingBox();
+    const title = await cal.locator(".date-label span").evaluate((e) => { const c = e.cloneNode(); c.textContent = "Wednesday"; c.style.cssText = "position:absolute;width:max-content"; e.after(c); const r = c.getBoundingClientRect(); c.remove(); return { right: r.right, bottom: r.bottom }; });
+    ok(orb.x > title.right || orb.y > title.bottom + 24, `${name}: the sun or moon stays clear of the day's name`, JSON.stringify({ orb, title }));
+  }
+  for (const at of ["09:30", "12:15", "15:30", "20:00", "23:30", "04:00"]) {
+    await cal.goto(BASE + "/?sky=" + at);
+    await cal.locator(".week").waitFor();
+    const seen = await cal.locator(".orb").evaluate((o) => o.getBoundingClientRect().bottom - document.querySelector(".week").getBoundingClientRect().top < 4);
+    ok(seen, `${at}: the sun or moon is in view, not behind a card`);
+  }
+  ok(new Set(tones).size === tones.length, "every part of the day has its own sky", tones.join(" "));
+  ok((await cal.locator(".moon").count()) === 1 && (await cal.locator(".sun").count()) === 0, "the moon is out at night, not the sun");
 
   // ---------- desktop ----------
   const desk = await open({ viewport: { width: 1440, height: 900 } });
@@ -242,7 +308,7 @@ try {
   await desk.waitForTimeout(300);
   await desk.locator(".cal button:not(.out)").nth(9).click();
   await desk.waitForTimeout(600);
-  ok((await desk.locator(".date-label input").inputValue()).endsWith("-10"), "desktop: clicking the calendar opens that past day", await desk.locator(".date-label input").inputValue());
+  ok(/ 10\b/.test(await desk.locator(".date-label small").innerText()), "desktop: clicking the calendar opens that past day", await desk.locator(".date-label small").innerText());
   const drop = async (type) => {
     const data = await desk.evaluateHandle(async (type) => {
       const blob = await (await fetch("/icon-512.png")).blob();

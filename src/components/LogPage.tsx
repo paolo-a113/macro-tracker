@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Copy, CopyPlus, Ellipsis, ListChecks, MoveRight, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Copy, CopyPlus, Ellipsis, ListChecks, MoveRight, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -9,6 +9,7 @@ import { Num, liquid, soft, spring } from "../motion.tsx";
 import { Bloom } from "./Bloom.tsx";
 import type { DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
 import { AddFood } from "./AddFood.tsx";
+import { DaySheet } from "./Calendar.tsx";
 import { DatesDialog } from "./DatesDialog.tsx";
 import { MacroIcon, Pcf } from "./Macros.tsx";
 import { FoodSprite } from "./FoodSprite.tsx";
@@ -153,6 +154,7 @@ export function LogPage(props: {
   const [wholeDay, setWholeDay] = useState(false);
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
+  const [picking, setPicking] = useState(false);
   const desktop = useMedia(DESKTOP);
   const touch = useRef<{ x: number; y: number } | null>(null);
 
@@ -254,23 +256,12 @@ export function LogPage(props: {
       }}
     >
       <header className="datebar">
-        <label className="date-label">
+        <button className="date-label" aria-label={`${dayTitle(date)}, ${daySubtitle(date)}. Pick a day`} onClick={() => setPicking(true)}>
           <span>{dayTitle(date)}</span>
-          <small>{daySubtitle(date)}</small>
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => e.target.value && setDate(e.target.value)}
-            onClick={(e) => {
-              try {
-                e.currentTarget.showPicker();
-              } catch {
-                // Older browsers open the picker on their own.
-              }
-            }}
-            aria-label="Pick a day"
-          />
-        </label>
+          <small>
+            {daySubtitle(date)} <ChevronDown />
+          </small>
+        </button>
         <button className="round" aria-label="Previous day" onClick={() => setDate(addDays(date, -1))}>
           <ChevronLeft />
         </button>
@@ -393,6 +384,7 @@ export function LogPage(props: {
       )}
 
       <AnimatePresence>
+        {picking && <DaySheet key="day" title="Pick a day" value={date} onPick={setDate} onClose={() => setPicking(false)} />}
         {review && <ReviewSheet key="review" date={date} initial={review} onClose={() => setReview(null)} onLogged={reload} />}
         {adding && <AddFood key="add" date={date} onClose={() => setAdding(false)} onChanged={reload} />}
         {editing && <EntrySheet key={`entry-${editing.id}`} entry={editing} onClose={() => setEditing(null)} onChanged={reload} />}

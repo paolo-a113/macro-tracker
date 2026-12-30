@@ -1,9 +1,10 @@
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api.ts";
-import { addDays, todayStr } from "../dates.ts";
+import { addDays, longDate, todayStr } from "../dates.ts";
 import { fmt } from "../format.ts";
 import type { Macros } from "../types.ts";
+import { DateField, RangeField } from "./Calendar.tsx";
 import { MacroIcon, Pcf } from "./Macros.tsx";
 
 const FIELDS = [
@@ -39,7 +40,7 @@ export function SettingsPage() {
     }
     try {
       await api.setTargets(from, m as unknown as Macros);
-      setMsg(`Saved. These apply from ${from} onward; earlier days keep their old targets.`);
+      setMsg(`Saved. These apply from ${longDate(from)} onward; earlier days keep their old targets.`);
       await load();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Could not save");
@@ -61,10 +62,7 @@ export function SettingsPage() {
             </label>
           ))}
         </div>
-        <label>
-          Applies from
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
+        <DateField label="Applies from" value={from} onChange={setFrom} />
         <button className="primary" onClick={save}>
           Save targets
         </button>
@@ -73,7 +71,7 @@ export function SettingsPage() {
           <ul className="history">
             {history.map((h) => (
               <li key={h.effective_from}>
-                <b>{h.effective_from}</b> · {fmt(h.kcal)} kcal · <Pcf p={h.protein_g} c={h.carbs_g} f={h.fat_g} />
+                <b>{longDate(h.effective_from)}</b> · {fmt(h.kcal)} kcal · <Pcf p={h.protein_g} c={h.carbs_g} f={h.fat_g} />
               </li>
             ))}
           </ul>
@@ -83,16 +81,14 @@ export function SettingsPage() {
       <div className="card form">
         <h3>Export daily totals</h3>
         <p className="note">Date, calories, protein, carbs, fat per logged day. The same shape your fitness dashboard imports.</p>
-        <div className="row2">
-          <label>
-            From
-            <input type="date" value={exportFrom} onChange={(e) => setExportFrom(e.target.value)} />
-          </label>
-          <label>
-            To
-            <input type="date" value={exportTo} onChange={(e) => setExportTo(e.target.value)} />
-          </label>
-        </div>
+        <RangeField
+          from={exportFrom}
+          to={exportTo}
+          onChange={(a, b) => {
+            setExportFrom(a);
+            setExportTo(b);
+          }}
+        />
         <a className="button secondary" href={`/api/export.csv?from=${exportFrom}&to=${exportTo}`} download>
           <Download /> Download CSV
         </a>
