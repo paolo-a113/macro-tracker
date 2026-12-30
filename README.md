@@ -1,7 +1,6 @@
 # Macro Tracker
 
-A personal calorie and macro log, built as an installable phone web app (PWA). It exists because Cal AI would not let me
-fix past days, kept getting macros wrong, and searched a giant database instead of the foods I actually eat.
+A personal calorie and macro log, built as an installable phone web app (PWA).
 
 - **Freeform days.** No breakfast/lunch/dinner slots and no times: a day is one list, in the order you added things. Any entry
   can carry an optional free-text note ("pre-workout", "shared", anything).
