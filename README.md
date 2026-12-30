@@ -31,9 +31,9 @@ One bar at the top of the day: type what you ate, add photos, or both, then tap 
 
 ### Food pictures
 
-Every saved food gets a picture, drawn from your own description (saved word for word with the food) or from your photo. All share one angle,
-light and realistic style, in dishware that fits and never hides the food: a cortado in a Gibraltar glass, an iced Starbucks drink in its clear
-cup, takeout plated in a bowl, a protein bar half unwrapped. About 0.8 cents each (GPT Image 2.5 Flare), at most `SPRITE_DAILY_CAP` (40) per
+Every saved food gets a picture, drawn from your own description (saved word for word with the food) or from your photo. All are
+continuous line drawings: one glowing strand bent into the shape of the food, with sheer washes of its real colors behind it, in dishware that
+fits: a cortado in a Gibraltar glass, an iced Starbucks drink in its cup, takeout plated in a bowl. About 0.8 cents each (GPT Image 2.5 Flare), at most `SPRITE_DAILY_CAP` (40) per
 UTC day, and only when something new must be drawn:
 
 - Logging or copying the same food reuses its picture, as do foods with the same look and changes you cannot see (decaf, new macros).

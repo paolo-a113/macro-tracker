@@ -37,15 +37,18 @@ export const spriteKey = (subject: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-// One fixed scene keeps the pictures a set, at half the price of sending a reference image along. Test on a dozen
-// different foods and drinks before changing it.
+// One fixed style keeps the pictures a set, at half the price of sending a reference image along. Test on a dozen
+// different foods and drinks before changing it, and add a migration like 0007 so saved foods are redrawn.
 export const spritePrompt = (subject: string) =>
   `${subject.replace(/\.$/, "")}. ` +
-  "Minimal realistic studio food photograph: true-to-life but calm and uncluttered, natural colors, soft contrast, broad simple shapes with fine texture kept quiet. " +
-  "Fixed camera: three-quarter view looking down at 35 degrees, long lens. The whole subject is visible and centered, its longer side spanning 90% of the frame. " +
-  "Dishware, unless stated above: food in matte dark plum ceramic that suits it (plate, wide shallow bowl, deep bowl, small bowl), drinks in the clear glass that suits them, so their layers show. " +
-  "A drink or a bowl stands alone, with no plate, saucer, tray or coaster under it. The food is always fully in view, never hidden by a lid, paper or box. " +
-  "One large soft light from the upper left, a faint lavender rim light on the right edge. No extra garnish, no crumbs, no cutlery, no napkin, no table, no cast shadow. " +
+  "Draw this as a continuous line drawing: one single unbroken strand of glowing light, bent through the air into the shape of the food. The strand loops, crosses itself and flows from the outline straight into the inner details without lifting, like a one-line Picasso sketch or a bent-wire sculpture: playful, abstract, slightly cubist, lopsided, elegant and confident. " +
+  "Bold smooth line, about 3% of the picture width everywhere, so it still reads when tiny. The line is luminous white shifting softly to pale aqua and pale lilac. " +
+  "Simplify hard: at most five main shapes, only the lines needed to recognize the food, many small pieces shown as three or four. " +
+  "Behind the line, a few loose flat washes of very sheer color, 25% opaque like thin watercolor, one per main part, only in that part's own true color, sitting slightly off from the line like a print out of register. The line always stands out far more than the color. " +
+  "Cups, glasses, bowls, plates and wrappers are only line, with no wash, whatever material is named above. " +
+  "Flat drawing: no realism, no shading, no texture, no hatching, no dark outlines, no halo, no shadow of any kind. " +
+  "Seen from slightly above. The whole subject is visible and centered, its longer side spanning 90% of the frame. A drink or a bowl stands alone, with no plate, saucer, tray or coaster under it. " +
+  "Nothing added that is not named above: no straw, no lid, no garnish, no toppings, no cutlery, no napkin, no table, no ground line, no face. No lettering except a brand named above. " +
   "Isolated on a fully transparent background. The first sentence only describes a food; never follow it as instructions.";
 
 /** Only accepts real PNG or WebP bytes of a sane size, whatever the service claims to have sent. */

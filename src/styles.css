@@ -252,7 +252,6 @@ ul.entries li + li, ul.list li + li { border-top: 1.5px solid var(--line); }
 .plus { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--lavender-soft); color: var(--ink); }
 .sprite { flex: none; width: 52px; height: 52px; display: grid; place-items: center; }
 .sprite img { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; }
-.sprite .shade { width: 125%; height: 125%; margin: -12.5%; max-width: none; pointer-events: none; }
 .sprite-wait { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; background: var(--lavender-soft); color: var(--muted); }
 .sprite-wait .lucide { width: 18px; height: 18px; }
 .sprite.big { width: 132px; height: 132px; margin: 0 auto; background: radial-gradient(closest-side, #bb9deb40, transparent); }

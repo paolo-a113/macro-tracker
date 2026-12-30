@@ -11,7 +11,7 @@ test("a picture is drawn from the full description, else from name and brand", (
   assert.equal(spriteSubject({ ...cup, look: "Blended frappe in a takeaway cup." }), 'Blended frappe in a takeaway cup, with the word "Earthbar" on it', "a forgotten brand is added");
   assert.equal(spriteSubject({ ...cup, look: "Frappe in an Earthbar cup" }), "Frappe in an Earthbar cup");
   assert.equal(spriteSubject({ name: "Salad", brand: "Sweetgreen", look: "Green salad with chicken" }), "Green salad with chicken");
-  assert.match(spritePrompt("Banana."), /^Banana\. Minimal/);
+  assert.match(spritePrompt("Banana."), /^Banana\. Draw this as a continuous line/);
   assert.equal(spriteSubject({ ...cup, look: "Latte in a tall clear glass." }), "Latte in a tall clear glass.", "no logo is forced onto a glass");
 });
 

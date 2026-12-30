@@ -13,7 +13,7 @@ try {
   await page.goto(BASE);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 });
-  const cached = await page.evaluate(async () => (await (await caches.open("macros-shell-v1")).keys()).map((r) => new URL(r.url).pathname));
+  const cached = await page.evaluate(async () => (await (await caches.open("macros-shell-v2")).keys()).map((r) => new URL(r.url).pathname));
   ok(cached.includes("/") && cached.some((p) => p.endsWith(".js")) && cached.some((p) => p.endsWith(".css")) && cached.filter((p) => p.endsWith(".woff2")).length === 2, "one visit stores the page, code, styles and both fonts", cached.join());
   ok(!cached.some((p) => p.startsWith("/api")), "food data is never cached");
   await ctx.setOffline(true);

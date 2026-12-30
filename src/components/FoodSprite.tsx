@@ -3,7 +3,6 @@ import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { ApiError, api } from "../api.ts";
 import { liquid } from "../motion.tsx";
-import { shadowFor } from "../shade.ts";
 
 // Shared by every sprite on screen: each food is asked for once, two at a time, and drawing stops for this visit
 // if the server says no (no key, or the daily limit).
@@ -55,7 +54,6 @@ export function FoodSprite(props: { foodId?: number | null; spriteId?: string | 
   const [broken, setBroken] = useState(false);
   const [busy, setBusy] = useState(false);
   const id = known ?? found;
-  const [shade, setShade] = useState("");
 
   useEffect(() => {
     setFound(null);
@@ -76,11 +74,7 @@ export function FoodSprite(props: { foodId?: number | null; spriteId?: string | 
   return (
     <span className={`sprite ${props.big ? "big" : ""}`} aria-hidden="true">
       {id && !broken ? (
-        <>
-          {shade && <motion.img key={`shade-${id}`} className="shade" src={shade} alt="" initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} transition={liquid} />}
-          {/* Lowers onto its shadow, like being set down. */}
-          <motion.img key={id} className="food" src={`/api/sprites/${id}`} alt="" initial={{ opacity: 0, y: props.big ? -14 : -5 }} animate={{ opacity: 1, y: 0 }} transition={liquid} onLoad={(e) => setShade(shadowFor(id, e.currentTarget))} onError={() => setBroken(true)} />
-        </>
+        <motion.img key={id} className="food" src={`/api/sprites/${id}`} alt="" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={liquid} onError={() => setBroken(true)} />
       ) : (
         <span className={`sprite-wait ${busy ? "breathe" : ""}`}>
           <Utensils />
