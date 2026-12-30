@@ -3,6 +3,7 @@
 // Needs the dev server on a local database with the mock config (.dev.vars.example), like the other browser tests.
 import { chromium, devices, webkit } from "playwright-core";
 import { pickDay } from "./dates.mjs";
+import { kcalEaten } from "./totals.mjs";
 import { start as startMock } from "./mock-ai.mjs";
 
 const BASE = process.env.E2E_URL ?? "http://localhost:5173";
@@ -109,7 +110,7 @@ try {
 
   const level = () => phone.locator(".macro.p .liquid").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m42 / e.offsetHeight);
   const tile = (k) => phone.locator(`.macro.${k}`).innerText().then((t) => t.replace(/\s+/g, " "));
-  ok(/70 ?g to go at least 150g/.test(await tile("p")) && /82 ?g left max 200g/.test(await tile("c")), "protein counts up to a goal, carbs count down to a limit", (await tile("p")) + " | " + (await tile("c")));
+  ok(/^Protein 70 ?g to go$/.test(await tile("p")) && /^Carbs 82 ?g left$/.test(await tile("c")), "protein counts up to a goal, carbs count down to a limit", (await tile("p")) + " | " + (await tile("c")));
   const carbs = await phone.locator(".macro.c .liquid").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).m42 / e.offsetHeight);
   ok(Math.abs(carbs - (118 / 200) * 0.77) < 0.02, "the carbs tile drains as you eat", String(carbs));
   const firstRow = await phone.locator("ul.entries li").first().boundingBox();
@@ -120,7 +121,17 @@ try {
   const lum = await phone.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
   ok(lum === "rgb(21, 12, 30)", "the page itself is dark, so nothing flashes light", lum);
 
-  const eaten = phone.locator(".kcal-line .eaten");
+  const paneBox = await phone.locator(".totals").boundingBox();
+  ok(paneBox.height <= 170, "phone: the calorie pane is one compact row", `${paneBox.height}px`);
+  ok((await phone.locator(".totals .eaten").count()) === 0 && !/eaten|max|least/.test(await phone.locator(".totals").innerText()), "the pane only shows what is left");
+  await phone.locator(".pane").click();
+  await phone.waitForTimeout(700);
+  await shot(phone, "m12-details");
+  await checkContrast(phone, "pane details");
+  ok(/80 of 150g/.test(await phone.locator(".details").innerText()), "a tap shows what was eaten", await phone.locator(".details").innerText());
+  await phone.locator(".pane").click();
+  await phone.locator(".details").waitFor({ state: "detached" });
+  ok(true, "and another tap hides it");
   await phone.getByRole("button", { name: "Search my foods or enter manually" }).click();
   await phone.getByRole("dialog").locator("ul.list li").first().waitFor();
   await phone.waitForTimeout(600);
@@ -132,7 +143,7 @@ try {
   await phone.getByRole("button", { name: "Previous day" }).click({ timeout: 250 }).then(() => ok(true, "a closing sheet does not block the next tap"), () => ok(false, "a closing sheet does not block the next tap"));
   await phone.getByRole("button", { name: "Next day" }).click();
   await phone.waitForTimeout(1200);
-  ok((await eaten.innerText()) === "1100", "animated total settles on the exact number", await eaten.innerText());
+  ok((await phone.locator(".ring .big").innerText()) === String(2000 - 1100) && (await kcalEaten(phone)) === "1100", "animated total settles on the exact number", await phone.locator(".ring .big").innerText());
   ok((await level()) < low - 0.05, "logging food raises the liquid");
 
   await phone.locator("input[type=file]").setInputFiles(ICON);
@@ -160,7 +171,7 @@ try {
   await phone.waitForTimeout(1600);
   await shot(phone, "m11-bloom");
   await checkContrast(phone, "phone, tiles full");
-  ok(/reached/.test(await tile("p")) && /over/.test(await tile("c")) && (await phone.locator(".macro.p.done, .macro.c.over").count()) === 2, "over protein is good news, over carbs is a warning", (await tile("p")) + " | " + (await tile("c")));
+  ok(/done/.test(await tile("p")) && /over/.test(await tile("c")) && (await phone.locator(".macro.p.done, .macro.c.over").count()) === 2, "over protein is good news, over carbs is a warning", (await tile("p")) + " | " + (await tile("c")));
   const swipe = (dx) => phone.evaluate((dx) => { const el = document.querySelector(".totals"); const t = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 }); el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [t(200)], changedTouches: [t(200)] })); el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: [t(200 + dx)] })); }, dx);
   await swipe(120);
   await phone.waitForTimeout(600);
@@ -227,7 +238,7 @@ try {
   await shot(tiny, "s1-small");
   const covered = (page) => page.evaluate(() => { const b = document.querySelector(".bloom").getBoundingClientRect(); return [...document.querySelectorAll(".macro.p .lbl, .macro.p .val, .macro.p .of")].filter((e) => { const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(); return t.right > b.left + 3 && t.bottom > b.top + 4 && t.top < b.bottom - 4; }).map((e) => e.innerText); });
   ok((await covered(tiny)).length === 0, "smallest phone: the flower covers no text", JSON.stringify(await covered(tiny)));
-  ok(await tiny.locator(".macro .val, .macro .of").evaluateAll((m) => m.every((x) => x.scrollWidth <= x.clientWidth)), "smallest phone: macros fit their tiles");
+  ok(await tiny.locator(".macro .val, .macro .of, .macro .lbl").evaluateAll((m) => m.every((x) => x.scrollWidth <= x.clientWidth)), "smallest phone: macros fit their tiles");
 
   // ---------- calendar ----------
   const cal = await open({ ...devices["iPhone 14"] });
@@ -300,10 +311,10 @@ try {
   ok((await desk.locator(".side-cal").isVisible()) && (await desk.locator(".aside").isVisible()), "desktop: calendar and side panels are shown");
   ok((await overflow(desk)) <= 0, "desktop: no sideways scrolling");
   await checkContrast(desk, "desktop day");
-  const before = Number(await desk.locator(".kcal-line .eaten").innerText());
+  const before = Number(await kcalEaten(desk));
   await desk.getByRole("button", { name: "Log Greek yogurt" }).click();
   await desk.waitForTimeout(1200);
-  ok(Number(await desk.locator(".kcal-line .eaten").innerText()) === before + 100, "desktop: one click in 'Your usuals' logs it and the day updates");
+  ok(Number(await kcalEaten(desk)) === before + 100, "desktop: one click in 'Your usuals' logs it and the day updates");
   await desk.getByRole("button", { name: "Previous month" }).click();
   await desk.waitForTimeout(300);
   await desk.locator(".cal button:not(.out)").nth(9).click();

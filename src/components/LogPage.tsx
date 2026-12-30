@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Copy, CopyPlus, Ellipsis, ListChecks, MoveRight, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, CopyPlus, Ellipsis, ListChecks, MoveRight, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -57,8 +57,8 @@ function Ring(props: { eaten: number; target?: number; glow: number }) {
 }
 
 /**
- * Protein is a goal to reach: the tile fills up, and passing the target is good news.
- * Carbs and fat are limits to stay under: the tile starts full and drains, then warns.
+ * Protein is a goal to reach: the bucket fills up, and passing the target is good news.
+ * Carbs and fat are limits to stay under: the bucket starts full and drains, then warns.
  */
 function Macro(props: { label: string; value: number; target?: number; kind: "p" | "c" | "f" }) {
   const { target, kind } = props;
@@ -69,7 +69,7 @@ function Macro(props: { label: string; value: number; target?: number; kind: "p"
   const over = !goal && !!target && rest < 0;
   const low = !goal && !!target && !over && rest <= target * 0.1;
   const level = !target ? 0 : goal ? Math.min(1, props.value / target) : Math.max(0, 1 - props.value / target);
-  const words = !target || done ? "" : goal ? "to go" : over ? "over" : "left";
+  const words = !target ? "eaten" : done ? "done" : goal ? "to go" : over ? "over" : "left";
   return (
     <div className={`macro ${kind} ${done ? "done" : over ? "over" : low ? "low" : ""}`}>
       <motion.div className="liquid" initial={{ y: "90%" }} animate={{ y: level > 0 ? `${(level < 1 ? Math.max(0.12, 1 - level) : 0) * 77}%` : "90%" }} transition={liquid} aria-hidden="true">
@@ -78,26 +78,37 @@ function Macro(props: { label: string; value: number; target?: number; kind: "p"
         </svg>
       </motion.div>
       <AnimatePresence>{done && <Bloom />}</AnimatePresence>
-      <div className="lbl">
-        <MacroIcon kind={kind} /> {props.label}
-      </div>
+      <MacroIcon kind={kind} />
+      <div className="lbl">{props.label}</div>
       <div className="val">
-        <Num value={target && !done ? Math.abs(rest) : eaten} from={goal || !target ? 0 : Math.round(target)} />
-        <small>g {words}</small>
+        {done ? (
+          <Check />
+        ) : (
+          <>
+            <Num value={target ? Math.abs(rest) : eaten} from={goal || !target ? 0 : Math.round(target)} />
+            <small>g</small>
+          </>
+        )}
       </div>
-      {target ? (
-        <div className="of">
-          {done ? "reached" : goal ? "at least" : "max"} {fmt(target)}g
-        </div>
-      ) : null}
+      <div className="of">{words}</div>
     </div>
   );
+}
+
+/** The whole pane in words, for screen readers. */
+function summary(t: Macros, g: Macros): string {
+  const rest = (eaten: number, target: number, under: string, past: string, unit: string) => {
+    const n = Math.round(target) - Math.round(eaten);
+    return `${Math.abs(n)} ${unit} ${n < 0 ? past : under}`;
+  };
+  return `${rest(t.kcal, g.kcal, "left", "over", "calories")}. Protein: ${rest(t.protein_g, g.protein_g, "to go", "past the goal", "grams")}. Carbs: ${rest(t.carbs_g, g.carbs_g, "left", "over", "grams")}. Fat: ${rest(t.fat_g, g.fat_g, "left", "over", "grams")}. Amounts eaten`;
 }
 
 function Totals(props: { date: string; totals: Macros; targets: Macros | null; onSettings: () => void }) {
   const { totals: t, targets: g } = props;
   // Counts the times food was added while looking at this day; each one sends out a ripple.
   const [ripples, setRipples] = useState(0);
+  const [open, setOpen] = useState(false);
   const before = useRef({ date: props.date, kcal: t.kcal });
   useEffect(() => {
     if (before.current.date === props.date && t.kcal > before.current.kcal) setRipples((n) => n + 1);
@@ -108,22 +119,38 @@ function Totals(props: { date: string; totals: Macros; targets: Macros | null; o
       <div className="clip" aria-hidden="true">
         {ripples > 0 && <span key={ripples} className="splash" />}
       </div>
-      <div className="kcal-line">
+      <button type="button" className="pane" disabled={!g} aria-expanded={g ? open : undefined} aria-label={g ? summary(t, g) : undefined} onClick={() => setOpen(!open)}>
         <Ring eaten={t.kcal} target={g?.kcal} glow={ripples} />
-        {g && (
-          <div>
-            <div className="big eaten">
-              <Num value={t.kcal} from={0} />
-            </div>
-            <div className="muted">eaten · max {fmt(g.kcal)} kcal</div>
-          </div>
+        <div className="macros">
+          <Macro label="Protein" value={t.protein_g} target={g?.protein_g} kind="p" />
+          <Macro label="Carbs" value={t.carbs_g} target={g?.carbs_g} kind="c" />
+          <Macro label="Fat" value={t.fat_g} target={g?.fat_g} kind="f" />
+        </div>
+      </button>
+      <AnimatePresence initial={false}>
+        {g && open && (
+          <motion.div key="details" className="details" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring}>
+            <dl>
+              {(
+                [
+                  ["Calories", t.kcal, g.kcal, ""],
+                  ["Protein", t.protein_g, g.protein_g, "g"],
+                  ["Carbs", t.carbs_g, g.carbs_g, "g"],
+                  ["Fat", t.fat_g, g.fat_g, "g"],
+                ] as const
+              ).map(([name, eaten, target, unit]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>
+                    <b className={unit ? "" : "eaten"}>{Math.round(eaten)}</b> of {Math.round(target)}
+                    {unit}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </motion.div>
         )}
-      </div>
-      <div className="macros">
-        <Macro label="Protein" value={t.protein_g} target={g?.protein_g} kind="p" />
-        <Macro label="Carbs" value={t.carbs_g} target={g?.carbs_g} kind="c" />
-        <Macro label="Fat" value={t.fat_g} target={g?.fat_g} kind="f" />
-      </div>
+      </AnimatePresence>
       {!g && (
         <p className="note">
           No targets for this day. <button className="link" onClick={props.onSettings}>Set targets</button>

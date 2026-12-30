@@ -42,7 +42,7 @@ UTC day, and only when something new must be drawn:
 
 ### Goals and limits
 
-Protein is a goal: its tile fills up and blooms once reached. Calories, carbs and fat are limits: they start full, drain as you eat, turn
+The day opens with what is left; tap it to see what was eaten. Protein is a goal: its bucket fills up and blooms once reached. Calories, carbs and fat are limits: they start full, drain as you eat, turn
 butter-yellow in the last 10% and rose when you go over.
 
 ### AI setup

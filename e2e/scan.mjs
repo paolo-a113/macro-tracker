@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { chromium, devices } from "playwright-core";
 import { openDay } from "./dates.mjs";
+import { kcalEaten as readKcal } from "./totals.mjs";
 import { start as startMock } from "./mock-ai.mjs";
 
 const BASE = process.env.E2E_URL ?? "http://localhost:5173";
@@ -32,7 +33,7 @@ const shot = async (n) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/$
 const sheet = () => page.getByRole("dialog");
 const input = () => page.getByLabel("Describe what you ate");
 const send = () => page.getByRole("button", { name: "Send", exact: true });
-const kcalToday = async () => (await page.locator(".kcal-line .eaten").innerText()).trim();
+const kcalToday = () => readKcal(page);
 const rows = () => sheet().locator(".ritem");
 const totalText = async () => (await sheet().locator(".total").innerText()).replace(/\s+/g, " ");
 const closeSheet = async () => { await sheet().getByRole("button", { name: "Close" }).click(); await sheet().waitFor({ state: "detached" }); };

@@ -1,5 +1,6 @@
 import { chromium, devices } from "playwright-core";
 import { openDay } from "./dates.mjs";
+import { kcalEaten as readKcal } from "./totals.mjs";
 import { start as startMock } from "./mock-ai.mjs";
 // Drives the real UI in Chrome at iPhone size. It WRITES data, so it only runs against a local dev server
 // with an empty database. Run: npm run db:migrate:local && npm run dev, then in another terminal: npm run test:e2e
@@ -27,7 +28,7 @@ page.on("pageerror", (e) => problems.push("pageerror: " + e.message));
 page.on("console", (m) => m.type() === "error" && problems.push("console: " + m.text()));
 const shot = async (n) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${n}.png` }); };
 const dialog = () => page.getByRole("dialog");
-const kcalEaten = async () => (await page.locator(".kcal-line .eaten").innerText()).trim();
+const kcalEaten = () => readKcal(page);
 const names = async () => page.locator("ul.entries .name").allInnerTexts();
 const entry = (name) => page.locator("ul.entries li", { hasText: name });
 const setDate = (d) => openDay(page, d);
