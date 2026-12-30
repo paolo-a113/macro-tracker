@@ -50,6 +50,7 @@ export const api = {
   day: (date: string) => request<DayData>(`/api/day/${date}`),
   days: (from: string, to: string) => request<DaySummary[]>(`/api/days?from=${from}&to=${to}`),
 
+  setCreatine: (date: string, grams: number) => request(`/api/creatine/${date}`, send("PUT", { grams })),
   addEntry: (input: EntryInput) => request<Entry>("/api/entries", send("POST", input)),
   logAgain: (input: { from: number; date: string; servings: number; note: string; food: NewFood }) => request<Entry>("/api/entries", send("POST", input)),
   updateEntry: (id: number, patch: Partial<Entry>) => request<Entry>(`/api/entries/${id}`, send("PATCH", patch)),

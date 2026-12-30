@@ -9,7 +9,7 @@ test("uses per-serving numbers when the database has them", () => {
     product_name: "Protein bar", brands: "Brand A, Brand B", serving_size: "1 bar (60 g)",
     nutriments: { "energy-kcal_serving": 210, proteins_serving: 20, carbohydrates_serving: 22, fat_serving: 7 },
   }));
-  assert.deepEqual(f, { name: "Protein bar", brand: "Brand A", serving: "1 bar (60 g)", kcal: 210, protein_g: 20, carbs_g: 22, fat_g: 7, barcode: "4006381333931" });
+  assert.deepEqual(f, { name: "Protein bar", brand: "Brand A", serving: "1 bar (60 g)", kcal: 210, protein_g: 20, carbs_g: 22, fat_g: 7, barcode: "4006381333931", sodium_mg: null, sugar_g: null });
 });
 
 test("scales per-100g numbers to the serving size when it is known", () => {
@@ -51,4 +51,9 @@ test("barcode shapes and UPC/EAN variants", () => {
   assert.deepEqual(barcodeVariants("012345678905"), ["012345678905", "0012345678905"]);
   assert.deepEqual(barcodeVariants("0012345678905"), ["0012345678905", "012345678905"]);
   assert.deepEqual(barcodeVariants("4006381333931"), ["4006381333931"]);
+});
+
+test("sodium and sugar come through, converted from grams", () => {
+  const f = fromOff("4006381333931", product({ product_name: "Soup", serving_quantity: 200, nutriments: { "energy-kcal_100g": 50, sodium_100g: 0.4, sugars_100g: 2.5 } }));
+  assert.deepEqual([f?.sodium_mg, f?.sugar_g], [800, 5]);
 });

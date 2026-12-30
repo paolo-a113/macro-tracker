@@ -87,7 +87,7 @@ const checkContrast = async (page, where) => { const c = await contrast(page); o
 
 try {
   // A believable week, so the screens look like real use.
-  await post("/api/targets", { effective_from: day(-60), kcal: 2000, protein_g: 150, carbs_g: 200, fat_g: 65 }, "PUT");
+  await post("/api/targets", { effective_from: day(-60), kcal: 2000, protein_g: 150, carbs_g: 200, fat_g: 65, sodium_max: 2300, sugar_max: 36, creatine_min: 5 }, "PUT");
   const f = (name, serving, kcal, protein_g, carbs_g, fat_g, brand = "") => ({ name, serving, kcal, protein_g, carbs_g, fat_g, brand });
   const oats = f("Protein oats", "1 bowl", 380, 32, 48, 8), bowl = f("Chicken rice bowl", "1 box", 620, 48, 70, 14), yog = f("Greek yogurt", "170 g", 100, 17, 6, 0.7, "Fage");
   for (const [n, foods] of [[0, [oats, bowl]], [-1, [oats, bowl, yog, bowl]], [-2, [oats, yog]], [-3, [bowl, bowl, oats]], [-9, [oats]], [-15, [bowl]]]) {
@@ -122,7 +122,7 @@ try {
   ok(lum === "rgb(21, 12, 30)", "the page itself is dark, so nothing flashes light", lum);
 
   const paneBox = await phone.locator(".totals").boundingBox();
-  ok(paneBox.height <= 134, "phone: the calorie pane is one compact row", `${paneBox.height}px`);
+  ok(paneBox.height <= 166, "phone: the calorie pane is one compact row", `${paneBox.height}px`);
   ok((await phone.locator(".totals .eaten").count()) === 0 && !/eaten|max|least/.test(await phone.locator(".totals").innerText()), "the pane only shows what is left");
   await phone.locator(".pane").click();
   await phone.waitForTimeout(700);
@@ -324,8 +324,8 @@ try {
   await cal.locator(".tabbar").getByRole("button", { name: "Log" }).click();
 
   // ---------- a little over ----------
-  await post("/api/targets", { effective_from: day(-12), kcal: 1850, kcal_max: 2000, protein_g: 150, carbs_g: 200, fat_g: 65 }, "PUT");
-  await post("/api/targets", { effective_from: day(-11), kcal: 2000, protein_g: 150, carbs_g: 200, fat_g: 65 }, "PUT");
+  await post("/api/targets", { effective_from: day(-12), kcal: 1850, kcal_max: 2000, protein_g: 150, carbs_g: 200, fat_g: 65, sodium_max: 2300, sugar_max: 36, creatine_min: 5 }, "PUT");
+  await post("/api/targets", { effective_from: day(-11), kcal: 2000, protein_g: 150, carbs_g: 200, fat_g: 65, sodium_max: 2300, sugar_max: 36, creatine_min: 5 }, "PUT");
   await post("/api/entries", { date: day(-12), servings: 1, food: { ...bowl, name: "Bit much", kcal: 1930 } });
   await cal.goto(BASE + "/?sky=22:30");
   await cal.locator("ul.entries li").first().waitFor();
@@ -352,11 +352,43 @@ try {
   await cal.getByLabel("Max kcal").fill("1820");
   await cal.getByRole("button", { name: "Save targets" }).click();
   await cal.getByText(/Saved\./).waitFor();
+  await cal.locator("ul.history li", { hasText: /1,?500–1,?820 kcal/ }).first().waitFor({ timeout: 5000 }).catch(() => {});
   ok(/1500–1820 kcal|1,500–1,820 kcal/.test(await cal.locator("ul.history li").first().innerText()), "the goal and max can be changed in Settings", await cal.locator("ul.history li").first().innerText());
   await cal.waitForTimeout(500);
   await checkContrast(cal, "settings");
   await shot(cal, "n5-settings");
   await cal.locator(".tabbar").getByRole("button", { name: "Log" }).click();
+
+  // ---------- creatine, sodium, sugar ----------
+  await post("/api/entries", { date: day(0), servings: 2, food: { name: "Salty sweet", serving: "1", kcal: 10, protein_g: 0, carbs_g: 0, fat_g: 0, sodium_mg: 1300, sugar_g: 9 } });
+  await cal.goto(BASE + "/?sky=22:30");
+  await cal.locator(".mini.sodium").waitFor();
+  const [ringBox, macroBox, miniBox] = [await cal.locator(".ring").boundingBox(), await cal.locator(".macros").boundingBox(), await cal.locator(".minis").boundingBox()];
+  ok(Math.abs(ringBox.height - (miniBox.y + miniBox.height - macroBox.y)) <= 3 && miniBox.x > ringBox.x + ringBox.width, "the ring takes the full height, with the trackers under the macros", JSON.stringify({ ringBox, macroBox, miniBox }));
+  ok((await cal.locator(".mini.sodium.over").innerText()).includes("+") && /18g/.test(await cal.locator(".mini.sugar").innerText()), "sodium and sugar add up, marked over and incomplete", (await cal.locator(".minis").innerText()).replace(/\s+/g, " "));
+  await cal.locator(".mini.creatine").click();
+  await cal.locator(".mini.creatine.done").waitFor();
+  ok(/5g/.test(await cal.locator(".mini.creatine").innerText()), "one tap logs the creatine dose");
+  await cal.locator(".pane").click();
+  await cal.getByLabel("Creatine taken (g)").fill("7");
+  await cal.getByLabel("Creatine taken (g)").press("Enter");
+  await cal.locator(".mini.creatine", { hasText: "7g" }).waitFor();
+  await cal.reload();
+  await cal.locator(".mini.creatine", { hasText: "7g" }).waitFor();
+  ok(true, "the amount can be edited and is kept");
+  await cal.waitForTimeout(1200);
+  await shot(cal, "n6-trackers");
+  await checkContrast(cal, "trackers");
+  await cal.locator(".mini.creatine").click();
+  await cal.locator(".mini.creatine", { hasText: "0/5g" }).waitFor();
+  ok(true, "tapping again undoes it");
+  await cal.getByText("Salty sweet").click();
+  await cal.getByLabel("Sodium mg").fill("100");
+  await cal.getByRole("button", { name: "Save", exact: true }).click();
+  await cal.getByRole("dialog").waitFor({ state: "detached" });
+  await cal.waitForTimeout(600);
+  ok(/200\+/.test(await cal.locator(".mini.sodium").innerText()), "a food's sodium can be corrected", await cal.locator(".mini.sodium").innerText());
+  await shot(cal, "n7-frost-full", true);
 
   // ---------- the sky through the day ----------
   const tones = [];

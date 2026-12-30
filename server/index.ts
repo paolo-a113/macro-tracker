@@ -5,7 +5,8 @@ import { HttpError, body, bodyLimited, date, ids, json, macros, num, str } from 
 import { isBarcode } from "./off.ts";
 import { photoResponse, purgeOldPhotos } from "./photos.ts";
 import { ensureSprite, spriteResponse } from "./sprites.ts";
-import type { Food, Macros, NewFood, ParsedItem, Source } from "../src/types.ts";
+import { EXTRA_FIELDS } from "../src/types.ts";
+import type { Extras, Food, Macros, NewFood, ParsedItem, Source } from "../src/types.ts";
 
 export type { Env };
 
@@ -23,8 +24,17 @@ function range(url: URL) {
   return { from, to };
 }
 
+/** Sodium and sugar as sent: left out stays untouched, empty means unknown. */
+function extras(raw: any): Extras {
+  const out: Extras = {};
+  for (const k of EXTRA_FIELDS) if (raw?.[k] !== undefined) out[k] = optional(raw[k], k);
+  return out;
+}
+
+const optional = (v: unknown, label: string) => (v === null || v === "" || v === undefined ? null : num(v, label, { min: 0, max: 100000 }));
+
 function foodFields(raw: any, partial: boolean): Partial<NewFood> {
-  const out: Partial<NewFood> = { ...macros(raw, partial) };
+  const out: Partial<NewFood> = { ...macros(raw, partial), ...extras(raw) };
   if (!partial || raw.name !== undefined) out.name = str(raw.name, "name", { required: true });
   if (raw.brand !== undefined) out.brand = str(raw.brand, "brand");
   if (raw.description !== undefined) out.description = str(raw.description, "description", { max: DESCRIPTION_MAX });
@@ -39,6 +49,7 @@ function cleanClientItem(raw: any): ParsedItem {
   const foodId = Number(raw?.food_id);
   return {
     ...(macros(raw, false) as Macros),
+    ...extras(raw),
     name: str(raw?.name, "name", { required: true, max: 120 }),
     brand: str(raw?.brand, "brand", { max: 60 }),
     serving: str(raw?.serving, "serving", { max: 100 }),
@@ -90,7 +101,7 @@ async function logItems(db: D1Database, raw: any) {
     }
     food ??= await store.createFood(
       db,
-      { name: item.name, brand: item.brand, serving: item.serving, kcal: item.kcal, protein_g: item.protein_g, carbs_g: item.carbs_g, fat_g: item.fat_g, barcode: item.barcode, description: item.description, ...picture },
+      { name: item.name, brand: item.brand, serving: item.serving, kcal: item.kcal, protein_g: item.protein_g, carbs_g: item.carbs_g, fat_g: item.fat_g, barcode: item.barcode, description: item.description, sodium_mg: item.sodium_mg, sugar_g: item.sugar_g, ...picture },
       item.source === "library" ? "manual" : item.source,
     );
     entries.push(
@@ -108,6 +119,8 @@ async function logItems(db: D1Database, raw: any) {
         protein_g: item.protein_g,
         carbs_g: item.carbs_g,
         fat_g: item.fat_g,
+        sodium_mg: item.sodium_mg,
+        sugar_g: item.sugar_g,
       }),
     );
   }
@@ -128,8 +141,8 @@ async function createEntry(db: D1Database, raw: any) {
     // Renamed or described differently, it is a different food and gets its own picture.
     const changed = f.name !== source.name || brand !== source.brand || description !== source.description;
     const food_id = changed ? (await store.createFood(db, f)).id : source.food_id;
-    const { kcal, protein_g, carbs_g, fat_g } = f;
-    return store.addEntry(db, { date: entryDate, food_id, name: f.name, brand, description, serving: f.serving ?? "", servings, note, photo_id: null, kcal, protein_g, carbs_g, fat_g });
+    const { kcal, protein_g, carbs_g, fat_g, sodium_mg, sugar_g } = f;
+    return store.addEntry(db, { date: entryDate, food_id, name: f.name, brand, description, serving: f.serving ?? "", servings, note, photo_id: null, kcal, protein_g, carbs_g, fat_g, sodium_mg, sugar_g });
   }
 
   if (raw.food_id !== undefined && raw.food_id !== null) {
@@ -148,6 +161,8 @@ async function createEntry(db: D1Database, raw: any) {
       protein_g: food.protein_g,
       carbs_g: food.carbs_g,
       fat_g: food.fat_g,
+      sodium_mg: food.sodium_mg,
+      sugar_g: food.sugar_g,
     });
   }
 
@@ -167,6 +182,8 @@ async function createEntry(db: D1Database, raw: any) {
     protein_g: f.protein_g,
     carbs_g: f.carbs_g,
     fat_g: f.fat_g,
+    sodium_mg: f.sodium_mg,
+    sugar_g: f.sugar_g,
   });
 }
 
@@ -210,6 +227,11 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
   if (method === "POST" && path === "/api/log") return json(201, { entries: await logItems(db, await body(req)) });
 
   if (method === "GET" && (m = path.match(/^\/api\/day\/([^/]+)$/))) return json(200, await store.getDay(db, date(m[1])));
+  if (method === "PUT" && (m = path.match(/^\/api\/creatine\/([^/]+)$/))) {
+    const { grams } = await body(req);
+    await store.setCreatine(db, date(m[1]), num(grams, "grams", { min: 0, max: 100 }));
+    return json(200, { ok: true });
+  }
   if (method === "GET" && path === "/api/days") {
     const { from, to } = range(url);
     return json(200, await store.listDays(db, from, to));
@@ -234,7 +256,7 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
     const id = Number(m[1]);
     if (method === "PATCH") {
       const b = await body(req);
-      const patch: Record<string, unknown> = { ...macros(b, true) };
+      const patch: Record<string, unknown> = { ...macros(b, true), ...extras(b) };
       if (b.date !== undefined) patch.date = date(b.date);
       if (b.note !== undefined) patch.note = str(b.note, "note", { max: NOTE_MAX });
       if (b.name !== undefined) patch.name = str(b.name, "name", { required: true });
@@ -277,7 +299,11 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
     const t = macros(b, false) as Macros;
     const kcal_max = b.kcal_max === undefined || b.kcal_max === null ? null : num(b.kcal_max, "kcal_max", { min: 0, max: 100000 });
     if (kcal_max !== null && kcal_max < t.kcal) throw new HttpError(400, "The calorie max can't be lower than the goal");
-    await store.setTargets(db, date(b.effective_from, "effective_from"), { ...t, kcal_max });
+    const from = date(b.effective_from, "effective_from");
+    // A phone still running the previous version does not send these, so they carry over.
+    const before = await store.targetsFor(db, from);
+    const side = (k: "sodium_max" | "sugar_max" | "creatine_min") => (b[k] === undefined ? (before?.[k] ?? null) : optional(b[k], k));
+    await store.setTargets(db, from, { ...t, kcal_max, sodium_max: side("sodium_max"), sugar_max: side("sugar_max"), creatine_min: side("creatine_min") });
     return json(200, { ok: true });
   }
 

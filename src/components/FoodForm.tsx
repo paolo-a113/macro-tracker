@@ -11,11 +11,13 @@ export interface FoodValues {
   protein_g: string;
   carbs_g: string;
   fat_g: string;
+  sodium_mg: string;
+  sugar_g: string;
 }
 
-export const emptyFood: FoodValues = { name: "", brand: "", serving: "", description: "", kcal: "", protein_g: "", carbs_g: "", fat_g: "" };
+export const emptyFood: FoodValues = { name: "", brand: "", serving: "", description: "", kcal: "", protein_g: "", carbs_g: "", fat_g: "", sodium_mg: "", sugar_g: "" };
 
-export const toValues = (f: { name: string; brand?: string; serving?: string; description?: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number }): FoodValues => ({
+export const toValues = (f: { name: string; brand?: string; serving?: string; description?: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number; sodium_mg?: number | null; sugar_g?: number | null }): FoodValues => ({
   name: f.name,
   brand: f.brand ?? "",
   serving: f.serving ?? "",
@@ -24,6 +26,8 @@ export const toValues = (f: { name: string; brand?: string; serving?: string; de
   protein_g: String(f.protein_g),
   carbs_g: String(f.carbs_g),
   fat_g: String(f.fat_g),
+  sodium_mg: String(f.sodium_mg ?? ""),
+  sugar_g: String(f.sugar_g ?? ""),
 });
 
 /** Returns the food, or an error message to show the user. */
@@ -42,7 +46,15 @@ export function parseFood(v: FoodValues, opts: { nameRequired?: boolean } = {}):
     if (!Number.isFinite(n) || n < 0) return `${label} must be a number, 0 or more.`;
     nums[key] = n;
   }
-  return { name, brand: v.brand.trim(), serving: v.serving.trim(), description: v.description.trim(), kcal: nums.kcal, protein_g: nums.protein_g, carbs_g: nums.carbs_g, fat_g: nums.fat_g };
+  // Empty stays unknown rather than becoming zero.
+  const side: Record<string, number | null> = {};
+  for (const [key, label] of [["sodium_mg", "Sodium"], ["sugar_g", "Sugar"]] as const) {
+    const raw = v[key].trim();
+    const n = raw === "" ? null : Number(raw);
+    if (n !== null && (!Number.isFinite(n) || n < 0)) return `${label} must be a number, 0 or more.`;
+    side[key] = n;
+  }
+  return { ...side, name, brand: v.brand.trim(), serving: v.serving.trim(), description: v.description.trim(), kcal: nums.kcal, protein_g: nums.protein_g, carbs_g: nums.carbs_g, fat_g: nums.fat_g };
 }
 
 export function FoodForm(props: { values: FoodValues; onChange: (v: FoodValues) => void; hideName?: boolean }) {
@@ -87,6 +99,16 @@ export function FoodForm(props: { values: FoodValues; onChange: (v: FoodValues) 
             <input inputMode="decimal" aria-label={`${text} g`} value={v[key]} onChange={set(key)} />
           </label>
         ))}
+      </div>
+      <div className="row2">
+        <label>
+          Sodium (mg)
+          <input inputMode="decimal" aria-label="Sodium mg" value={v.sodium_mg} onChange={set("sodium_mg")} placeholder="unknown" />
+        </label>
+        <label>
+          Sugar (g)
+          <input inputMode="decimal" aria-label="Sugar g" value={v.sugar_g} onChange={set("sugar_g")} placeholder="unknown" />
+        </label>
       </div>
       <p className="note">Per serving; protein, carbs and fat in grams.</p>
       {!props.hideName && (

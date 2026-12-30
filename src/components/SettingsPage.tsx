@@ -13,10 +13,15 @@ const FIELDS = [
   ["protein_g", "Protein (g)", "at least"],
   ["carbs_g", "Carbs (g)", "at most"],
   ["fat_g", "Fat (g)", "at most"],
+  ["creatine_min", "Creatine g", "at least"],
+  ["sodium_max", "Sodium mg", "at most"],
+  ["sugar_max", "Sugar g", "at most"],
 ] as const;
 
+const OPTIONAL = new Set<string>(["kcal_max", "creatine_min", "sodium_max", "sugar_max"]);
+
 export function SettingsPage() {
-  const [values, setValues] = useState<Record<string, string>>({ kcal: "", kcal_max: "", protein_g: "", carbs_g: "", fat_g: "" });
+  const [values, setValues] = useState<Record<string, string>>({ kcal: "", kcal_max: "", protein_g: "", carbs_g: "", fat_g: "", creatine_min: "", sodium_max: "", sugar_max: "" });
   const [from, setFrom] = useState(todayStr());
   const [history, setHistory] = useState<(Targets & { effective_from: string })[]>([]);
   const [msg, setMsg] = useState("");
@@ -26,7 +31,7 @@ export function SettingsPage() {
   const load = async () => {
     const r = await api.targets(todayStr());
     setHistory(r.history);
-    if (r.current) setValues({ kcal: String(r.current.kcal), kcal_max: String(r.current.kcal_max ?? ""), protein_g: String(r.current.protein_g), carbs_g: String(r.current.carbs_g), fat_g: String(r.current.fat_g) });
+    if (r.current) setValues({ kcal: String(r.current.kcal), kcal_max: String(r.current.kcal_max ?? ""), protein_g: String(r.current.protein_g), carbs_g: String(r.current.carbs_g), fat_g: String(r.current.fat_g), creatine_min: String(r.current.creatine_min ?? ""), sodium_max: String(r.current.sodium_max ?? ""), sugar_max: String(r.current.sugar_max ?? "") });
   };
   useEffect(() => {
     void load();
@@ -35,8 +40,8 @@ export function SettingsPage() {
   async function save() {
     const m: Record<string, number | null> = {};
     for (const [k, label] of FIELDS) {
-      // The max is optional: left empty, anything over the goal is simply over.
-      if (k === "kcal_max" && values[k].trim() === "") {
+      // Optional: left empty, there is no max or tracker target.
+      if (OPTIONAL.has(k) && values[k].trim() === "") {
         m[k] = null;
         continue;
       }
@@ -59,12 +64,12 @@ export function SettingsPage() {
       <h1 className="title">Settings</h1>
       <div className="card form">
         <h3>Daily targets</h3>
-        {[FIELDS.slice(0, 2), FIELDS.slice(2)].map((group) => (
+        {[FIELDS.slice(0, 2), FIELDS.slice(2, 5), FIELDS.slice(5)].map((group) => (
           <div key={group[0][0]} className={group.length === 2 ? "row2" : "row3"}>
             {group.map(([k, label, rule]) => (
               <label key={k}>
                 <span>
-                  {!k.startsWith("kcal") && <MacroIcon kind={k[0] as "p" | "c" | "f"} />} {label} <em>{rule}</em>
+                  {(k === "protein_g" || k === "carbs_g" || k === "fat_g") && <MacroIcon kind={k[0] as "p" | "c" | "f"} />} {label} <em>{rule}</em>
                 </span>
                 <input inputMode="decimal" value={values[k]} onChange={(e) => setValues({ ...values, [k]: e.target.value })} />
               </label>

@@ -48,7 +48,7 @@ function Row(props: { item: ParsedItem; onChange: (i: ParsedItem) => void; onRem
   function done() {
     const parsed = parseFood(values);
     if (typeof parsed === "string") return setError(parsed);
-    props.onChange({ ...it, name: parsed.name, brand: parsed.brand ?? "", serving: parsed.serving ?? "", description: parsed.description ?? "", kcal: parsed.kcal, protein_g: parsed.protein_g, carbs_g: parsed.carbs_g, fat_g: parsed.fat_g, source: "manual", warning: "" });
+    props.onChange({ ...it, name: parsed.name, brand: parsed.brand ?? "", serving: parsed.serving ?? "", description: parsed.description ?? "", kcal: parsed.kcal, protein_g: parsed.protein_g, carbs_g: parsed.carbs_g, fat_g: parsed.fat_g, sodium_mg: parsed.sodium_mg, sugar_g: parsed.sugar_g, source: "manual", warning: "" });
     setOpen(false);
     setError("");
   }

@@ -9,7 +9,7 @@ import { entryMacros, fmt } from "../format.ts";
 import { Num, liquid, soft, spring } from "../motion.tsx";
 import { Bloom } from "./Bloom.tsx";
 import type { ToastAction } from "../App.tsx";
-import type { Targets, DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
+import type { Targets, Trackers, DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
 import { AddFood } from "./AddFood.tsx";
 import { DaySheet } from "./Calendar.tsx";
 import { DatesDialog } from "./DatesDialog.tsx";
@@ -108,8 +108,40 @@ function summary(t: Macros, g: Macros): string {
   return `${rest(t.kcal, g.kcal, "left", "over", "calories")}. Protein: ${rest(t.protein_g, g.protein_g, "to go", "past the goal", "grams")}. Carbs: ${rest(t.carbs_g, g.carbs_g, "left", "over", "grams")}. Fat: ${rest(t.fat_g, g.fat_g, "left", "over", "grams")}. Amounts eaten`;
 }
 
-function Totals(props: { date: string; totals: Macros; targets: Targets | null; onSettings: () => void }) {
-  const { totals: t, targets: g } = props;
+/** A small side tracker under the macro buckets: a number and a thin bar. */
+function Mini(props: { kind: string; label: string; text: string; part: number; state: "" | "over" | "done"; say: string; pressed?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`mini ${props.kind} ${props.state}`} aria-label={props.say} aria-pressed={props.pressed} onClick={props.onClick}>
+      <b>
+        {props.state === "done" && <Check />}
+        {props.text}
+      </b>
+      <span>{props.label}</span>
+      <i style={{ "--part": props.part } as React.CSSProperties} />
+    </button>
+  );
+}
+
+/** Creatine's exact amount, for when it was not the usual dose. */
+function CreatineAmount(props: { value: number; onSave: (g: number) => void }) {
+  const [text, setText] = useState(String(props.value));
+  useEffect(() => setText(String(props.value)), [props.value]);
+  const save = () => {
+    const n = Number(text);
+    if (text.trim() !== "" && Number.isFinite(n) && n >= 0 && n <= 100) n !== props.value && props.onSave(n);
+    else setText(String(props.value));
+  };
+  return (
+    <label className="creatine-amount">
+      Creatine taken (g)
+      <input inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+    </label>
+  );
+}
+
+function Totals(props: { trackers: Trackers; onCreatine: (g: number) => void; date: string; totals: Macros; targets: Targets | null; onSettings: () => void }) {
+  const { totals: t, targets: g, trackers: side } = props;
+  const dose = g?.creatine_min || 5;
   // Counts the times food was added while looking at this day; each one sends out a ripple.
   const [ripples, setRipples] = useState(0);
   const [open, setOpen] = useState(false);
@@ -123,14 +155,46 @@ function Totals(props: { date: string; totals: Macros; targets: Targets | null; 
       <div className="clip" aria-hidden="true">
         {ripples > 0 && <span key={ripples} className="splash" />}
       </div>
-      <button type="button" className="pane" disabled={!g} aria-expanded={g ? open : undefined} aria-label={g ? summary(t, g) : undefined} onClick={() => setOpen(!open)}>
-        <Ring eaten={t.kcal} target={g?.kcal} max={g?.kcal_max} glow={ripples} />
-        <div className="macros">
+      <div className="panegrid">
+        <button type="button" className="pane" disabled={!g} aria-expanded={g ? open : undefined} aria-label={g ? summary(t, g) : undefined} onClick={() => setOpen(!open)}>
+          <Ring eaten={t.kcal} target={g?.kcal} max={g?.kcal_max} glow={ripples} />
+        </button>
+        {/* The same switch as the ring, for fingers; keyboards and screen readers use the ring. */}
+        <div className="macros" onClick={() => g && setOpen(!open)}>
           <Macro label="Protein" value={t.protein_g} target={g?.protein_g} kind="p" />
           <Macro label="Carbs" value={t.carbs_g} target={g?.carbs_g} kind="c" />
           <Macro label="Fat" value={t.fat_g} target={g?.fat_g} kind="f" />
         </div>
-      </button>
+        <div className="minis">
+          <Mini
+            kind="creatine"
+            label="Creatine"
+            text={side.creatine_g > 0 ? `${fmt(side.creatine_g)}g` : `0/${fmt(dose)}g`}
+            part={Math.min(1, side.creatine_g / dose)}
+            state={side.creatine_g >= dose ? "done" : ""}
+            pressed={side.creatine_g > 0}
+            say={side.creatine_g > 0 ? `Creatine: ${fmt(side.creatine_g)} grams taken. Tap to undo` : `Log ${fmt(dose)} grams of creatine`}
+            onClick={() => props.onCreatine(side.creatine_g > 0 ? 0 : dose)}
+          />
+          {(
+            [
+              ["sodium", "Sodium", side.sodium_mg, side.sodium_partial, g?.sodium_max, "mg", ""],
+              ["sugar", "Sugar", side.sugar_g, side.sugar_partial, g?.sugar_max, "g", "g"],
+            ] as const
+          ).map(([kind, name, value, partial, max, unit, short]) => (
+            <Mini
+              key={kind}
+              kind={kind}
+              label={name}
+              text={`${Math.round(value)}${short}${partial ? "+" : ""}`}
+              part={max ? Math.min(1, value / max) : 0}
+              state={max != null && Math.round(value) > max ? "over" : ""}
+              say={`${name}: ${partial ? "at least " : ""}${Math.round(value)}${unit}${max != null ? ` of ${fmt(max)}${unit}` : ""}`}
+              onClick={() => g && setOpen(!open)}
+            />
+          ))}
+        </div>
+      </div>
       <AnimatePresence initial={false}>
         {g && open && (
           <motion.div key="details" className="details" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring}>
@@ -141,17 +205,22 @@ function Totals(props: { date: string; totals: Macros; targets: Targets | null; 
                   ["Protein", t.protein_g, g.protein_g, "g"],
                   ["Carbs", t.carbs_g, g.carbs_g, "g"],
                   ["Fat", t.fat_g, g.fat_g, "g"],
+                  ["Sodium", side.sodium_mg, g.sodium_max, "mg"],
+                  ["Sugar", side.sugar_g, g.sugar_max, "g"],
                 ] as const
               ).map(([name, eaten, target, unit]) => (
                 <div key={name}>
                   <dt>{name}</dt>
                   <dd>
-                    <b className={unit ? "" : "eaten"}>{Math.round(eaten)}</b> of {Math.round(target)}
+                    <b className={unit ? "" : "eaten"}>{Math.round(eaten)}</b>
+                    {target != null ? ` of ${Math.round(target)}` : ""}
                     {unit}
                   </dd>
                 </div>
               ))}
             </dl>
+            <CreatineAmount value={side.creatine_g} onSave={props.onCreatine} />
+            {(side.sodium_partial || side.sugar_partial) && <p className="note">A “+” means some food that day has no sodium or sugar number.</p>}
           </motion.div>
         )}
       </AnimatePresence>
@@ -318,7 +387,16 @@ export function LogPage(props: {
       )}
 
       {error && <p className="card error">{error}</p>}
-      {day && <Totals date={day.date} totals={day.totals} targets={day.targets} onSettings={props.onSettings} />}
+      {day && (
+        <Totals
+          date={day.date}
+          totals={day.totals}
+          targets={day.targets}
+          trackers={day.trackers}
+          onSettings={props.onSettings}
+          onCreatine={(grams) => void api.setCreatine(day.date, grams).then(reload, (e) => say(e instanceof Error ? e.message : "Could not save"))}
+        />
+      )}
 
       {desktop ? (
         <LogBar onResult={setReview} onManual={() => setAdding(true)} />

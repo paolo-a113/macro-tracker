@@ -153,3 +153,8 @@ test("another shop's dish is not mistaken for the saved one, and half a portion 
   const [half] = cleanItems({ items: [{ name: "Frappe", description: "half a frappe", servings: 0.5, source: "library", food_id: 4 }] }, lib);
   assert.equal(half.description, "");
 });
+
+test("sodium and sugar are kept when given and unknown when not", () => {
+  const items = cleanItems({ items: [{ name: "Soup", kcal: 100, sodium_mg: 812.6, sugar_g: "3" }, { name: "Mystery", kcal: 100, sodium_mg: -4 }] }, new Map());
+  assert.deepEqual([items[0].sodium_mg, items[0].sugar_g, items[1].sodium_mg, items[1].sugar_g], [813, 3, null, null]);
+});

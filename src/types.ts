@@ -5,7 +5,15 @@ export interface Macros {
   fat_g: number;
 }
 
-export interface Food extends Macros {
+/** Tracked on the side, per serving like the macros. Missing or null means unknown, not zero. */
+export interface Extras {
+  sodium_mg?: number | null;
+  sugar_g?: number | null;
+}
+
+export const EXTRA_FIELDS = ["sodium_mg", "sugar_g"] as const;
+
+export interface Food extends Macros, Extras {
   id: number;
   name: string;
   brand: string;
@@ -23,7 +31,7 @@ export interface Food extends Macros {
 }
 
 /** A logged item. Macros are per serving and frozen at log time. */
-export interface Entry extends Macros {
+export interface Entry extends Macros, Extras {
   id: number;
   date: string;
   food_id: number | null;
@@ -43,6 +51,18 @@ export interface Entry extends Macros {
 /** A day's targets. Calories have an optional max above the goal; up to it is only "a little over". */
 export interface Targets extends Macros {
   kcal_max: number | null;
+  sodium_max?: number | null;
+  sugar_max?: number | null;
+  creatine_min?: number | null;
+}
+
+/** A day's side totals. "partial" means some food that day has no number, so the total is a floor. */
+export interface Trackers {
+  sodium_mg: number;
+  sodium_partial: boolean;
+  sugar_g: number;
+  sugar_partial: boolean;
+  creatine_g: number;
 }
 
 export interface DayData {
@@ -50,6 +70,7 @@ export interface DayData {
   entries: Entry[];
   totals: Macros;
   targets: Targets | null;
+  trackers: Trackers;
 }
 
 export interface DaySummary extends Macros {
@@ -59,7 +80,7 @@ export interface DaySummary extends Macros {
   max: number | null;
 }
 
-export interface NewFood extends Macros {
+export interface NewFood extends Macros, Extras {
   name: string;
   brand?: string;
   serving?: string;
@@ -77,7 +98,7 @@ export const MACRO_FIELDS = ["kcal", "protein_g", "carbs_g", "fat_g"] as const;
 export type Source = "library" | "label" | "barcode" | "estimate" | "manual";
 
 /** One proposed item in the review step, before anything is logged. Macros are per serving. */
-export interface ParsedItem extends Macros {
+export interface ParsedItem extends Macros, Extras {
   name: string;
   brand: string;
   serving: string;

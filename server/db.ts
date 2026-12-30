@@ -1,5 +1,6 @@
 import { MACRO_FIELDS } from "../src/types.ts";
-import type { DayData, DaySummary, Entry, Food, Macros, NewFood, Targets } from "../src/types.ts";
+import { EXTRA_FIELDS } from "../src/types.ts";
+import type { DayData, DaySummary, Entry, Food, Macros, NewFood, Targets, Extras, Trackers } from "../src/types.ts";
 import { HttpError, round } from "./http.ts";
 import { rankFoods } from "./rank.ts";
 import { spriteKey, spriteSubject } from "./sprites.ts";
@@ -25,7 +26,7 @@ const marks = (n: number) => Array.from({ length: n }, (_, i) => `?${i + 1}`).jo
 
 export async function targetsFor(db: D1Database, date: string): Promise<Targets | null> {
   return db
-    .prepare("select kcal, protein_g, carbs_g, fat_g, kcal_max from targets where effective_from <= ?1 order by effective_from desc limit 1")
+    .prepare("select kcal, protein_g, carbs_g, fat_g, kcal_max, sodium_max, sugar_max, creatine_min from targets where effective_from <= ?1 order by effective_from desc limit 1")
     .bind(date)
     .first<Targets>();
 }
@@ -33,11 +34,12 @@ export async function targetsFor(db: D1Database, date: string): Promise<Targets 
 export async function setTargets(db: D1Database, effectiveFrom: string, m: Targets) {
   await db
     .prepare(
-      `insert into targets (effective_from, kcal, protein_g, carbs_g, fat_g, kcal_max) values (?1, ?2, ?3, ?4, ?5, ?6)
+      `insert into targets (effective_from, kcal, protein_g, carbs_g, fat_g, kcal_max, sodium_max, sugar_max, creatine_min) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
        on conflict(effective_from) do update set kcal = excluded.kcal, protein_g = excluded.protein_g,
-         carbs_g = excluded.carbs_g, fat_g = excluded.fat_g, kcal_max = excluded.kcal_max`,
+         carbs_g = excluded.carbs_g, fat_g = excluded.fat_g, kcal_max = excluded.kcal_max,
+         sodium_max = excluded.sodium_max, sugar_max = excluded.sugar_max, creatine_min = excluded.creatine_min`,
     )
-    .bind(effectiveFrom, m.kcal, m.protein_g, m.carbs_g, m.fat_g, m.kcal_max)
+    .bind(effectiveFrom, m.kcal, m.protein_g, m.carbs_g, m.fat_g, m.kcal_max, m.sodium_max ?? null, m.sugar_max ?? null, m.creatine_min ?? null)
     .run();
 }
 
@@ -55,12 +57,24 @@ export function sumEntries(entries: Entry[]): Macros {
   return t;
 }
 
+export function sumTrackers(entries: Entry[], creatine_g: number): Trackers {
+  const sum = (k: "sodium_mg" | "sugar_g") => round(entries.reduce((t, e) => t + (e[k] ?? 0) * e.servings, 0));
+  return { sodium_mg: sum("sodium_mg"), sodium_partial: entries.some((e) => e.sodium_mg == null), sugar_g: sum("sugar_g"), sugar_partial: entries.some((e) => e.sugar_g == null), creatine_g };
+}
+
+/** Zero clears the day. */
+export async function setCreatine(db: D1Database, date: string, grams: number) {
+  if (grams > 0) await db.prepare("insert into creatine (date, grams) values (?1, ?2) on conflict(date) do update set grams = excluded.grams").bind(date, grams).run();
+  else await db.prepare("delete from creatine where date = ?1").bind(date).run();
+}
+
 export async function getDay(db: D1Database, date: string): Promise<DayData> {
-  const [entries, targets] = await Promise.all([
+  const [entries, targets, creatine] = await Promise.all([
     db.prepare("select e.*, f.sprite_id from entries e left join foods f on f.id = e.food_id where e.date = ?1 order by e.id").bind(date).all<Entry>(),
     targetsFor(db, date),
+    db.prepare("select grams from creatine where date = ?1").bind(date).first<{ grams: number }>(),
   ]);
-  return { date, entries: entries.results, totals: sumEntries(entries.results), targets };
+  return { date, entries: entries.results, totals: sumEntries(entries.results), targets, trackers: sumTrackers(entries.results, creatine?.grams ?? 0) };
 }
 
 export async function listDays(db: D1Database, from: string, to: string): Promise<DaySummary[]> {
@@ -96,21 +110,26 @@ export async function createFood(db: D1Database, f: NewFood, source = "manual"):
     )
     .bind(f.name, brand, serving, f.kcal, f.protein_g, f.carbs_g, f.fat_g)
     .first<Food>();
-  if (same) return !same.description && f.description ? updateFood(db, same.id, { description: f.description, look: f.look }) : same;
+  if (same) {
+    // Fill in what the saved food was missing.
+    const patch: Partial<NewFood> = !same.description && f.description ? { description: f.description, look: f.look } : {};
+    for (const k of EXTRA_FIELDS) if (same[k] == null && f[k] != null) patch[k] = f[k];
+    return Object.keys(patch).length ? updateFood(db, same.id, patch) : same;
+  }
 
   const row = await db
     .prepare(
-      `insert into foods (name, brand, serving, kcal, protein_g, carbs_g, fat_g, barcode, source, created_at, look, sprite_id, description)
-       values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) returning *`,
+      `insert into foods (name, brand, serving, kcal, protein_g, carbs_g, fat_g, barcode, source, created_at, look, sprite_id, description, sodium_mg, sugar_g)
+       values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) returning *`,
     )
-    .bind(f.name, brand, serving, f.kcal, f.protein_g, f.carbs_g, f.fat_g, f.barcode ?? null, source, now(), f.look || null, f.sprite_id ?? null, f.description ?? "")
+    .bind(f.name, brand, serving, f.kcal, f.protein_g, f.carbs_g, f.fat_g, f.barcode ?? null, source, now(), f.look || null, f.sprite_id ?? null, f.description ?? "", f.sodium_mg ?? null, f.sugar_g ?? null)
     .first<Food>();
   return row!;
 }
 
 export async function updateFood(db: D1Database, id: number, patch: Partial<NewFood>): Promise<Food> {
   const before = await getFood(db, id);
-  const cols = ["name", "brand", "serving", "kcal", "protein_g", "carbs_g", "fat_g", "barcode", "description", "look"] as const;
+  const cols = ["name", "brand", "serving", "kcal", "protein_g", "carbs_g", "fat_g", "barcode", "description", "look", ...EXTRA_FIELDS] as const;
   const sets: string[] = [];
   const values: unknown[] = [];
   for (const c of cols) {
@@ -148,7 +167,7 @@ async function touchFood(db: D1Database, id: number) {
 
 // ---------- entries ----------
 
-export interface NewEntry extends Macros {
+export interface NewEntry extends Macros, Extras {
   date: string;
   food_id: number | null;
   name: string;
@@ -163,10 +182,10 @@ export interface NewEntry extends Macros {
 export async function addEntry(db: D1Database, e: NewEntry): Promise<Entry> {
   const row = await db
     .prepare(
-      `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, photo_id, created_at, brand, description)
-       values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) returning *`,
+      `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, photo_id, created_at, brand, description, sodium_mg, sugar_g)
+       values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16) returning *`,
     )
-    .bind(e.date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, e.photo_id, now(), e.brand, e.description)
+    .bind(e.date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, e.photo_id, now(), e.brand, e.description, e.sodium_mg ?? null, e.sugar_g ?? null)
     .first<Entry>();
   if (e.food_id) await touchFood(db, e.food_id);
   return row!;
@@ -180,7 +199,7 @@ export async function getEntry(db: D1Database, id: number): Promise<Entry> {
 
 export async function updateEntry(db: D1Database, id: number, patch: Partial<NewEntry>): Promise<Entry> {
   await getEntry(db, id);
-  const cols = ["date", "name", "brand", "description", "serving", "servings", "kcal", "protein_g", "carbs_g", "fat_g", "note"] as const;
+  const cols = ["date", "name", "brand", "description", "serving", "servings", "kcal", "protein_g", "carbs_g", "fat_g", "note", ...EXTRA_FIELDS] as const;
   const sets: string[] = [];
   const values: unknown[] = [];
   for (const c of cols) {
@@ -215,12 +234,12 @@ async function entriesByIds(db: D1Database, ids: number[]): Promise<Entry[]> {
 export async function copyEntries(db: D1Database, ids: number[], dates: string[]): Promise<number> {
   const source = await entriesByIds(db, ids);
   const insert = db.prepare(
-    `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, photo_id, created_at, brand, description)
-     values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)`,
+    `insert into entries (date, food_id, name, serving, servings, kcal, protein_g, carbs_g, fat_g, note, photo_id, created_at, brand, description, sodium_mg, sugar_g)
+     values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)`,
   );
   const stamp = now();
   const statements = dates.flatMap((date) =>
-    source.map((e) => insert.bind(date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, e.photo_id, stamp, e.brand, e.description)),
+    source.map((e) => insert.bind(date, e.food_id, e.name, e.serving, e.servings, e.kcal, e.protein_g, e.carbs_g, e.fat_g, e.note, e.photo_id, stamp, e.brand, e.description, e.sodium_mg ?? null, e.sugar_g ?? null)),
   );
   await runBatched(db, statements);
   return statements.length;
