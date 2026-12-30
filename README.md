@@ -47,8 +47,8 @@ butter-yellow in the last 10% and rose when you go over.
 
 ### Days and foods
 
-A dot under a logged day is green when it stayed within that day's calorie limit and red when it went over. Opening food from another
-day offers **Log today**, which adds it to today and leaves the old day alone.
+Calories have a goal and an optional max, both set in Settings. A dot under a logged day is green at or under the goal, yellow up to
+the max, and red beyond it. Opening food from another day offers **Log today**, which adds it to today and leaves the old day alone.
 
 ### AI setup
 

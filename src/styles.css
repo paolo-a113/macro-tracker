@@ -97,7 +97,7 @@ code { font-family: inherit; }
 input, select, textarea { width: 100%; background: #ffffff0f; border: 1.5px solid var(--line); border-radius: 18px; padding: 11px 16px; font-size: 16px; font-weight: 600; min-height: 48px; color: var(--ink); }
 input::placeholder, textarea::placeholder { color: var(--muted); font-weight: 500; opacity: 1; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--lavender); box-shadow: 0 0 0 4px #bb9deb38; }
-.row2 > *, .row4 > * { min-width: 0; }
+.row2 > *, .row3 > *, .row4 > * { min-width: 0; }
 input[type="checkbox"] { appearance: none; -webkit-appearance: none; position: relative; width: 26px; height: 26px; min-height: 0; padding: 0; flex: none; border-radius: 50%; border: 1.5px solid var(--lavender); background: transparent; cursor: pointer; transition: background-color 0.25s ease, var(--press); }
 input[type="checkbox"]::after { content: ""; position: absolute; inset: 2px; clip-path: inset(0 100% 0 0); transition: clip-path 0.35s ease 0.05s; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b0f27' stroke-width='2.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 16px no-repeat; }
 input[type="checkbox"]:checked { background-color: var(--lavender); }
@@ -124,6 +124,9 @@ button.link { display: inline-flex; align-items: center; gap: 6px; background: n
 .form label.check { flex-direction: row; align-items: center; gap: 12px; font-size: 15px; color: var(--ink); }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .row4 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.row3 label > span { display: block; font-size: 13px; line-height: 1.4; white-space: nowrap; }
+.row3 em { display: block; }
 .stepper { display: flex; gap: 10px; }
 .stepper button { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; border: 0; background: var(--lavender-soft); }
 .stepper input { text-align: center; border-radius: 999px; }
@@ -151,9 +154,11 @@ button.link { display: inline-flex; align-items: center; gap: 6px; background: n
 .week .sel .wd, .week .sel .dn { color: var(--on-lavender); }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
 .dot.on { background: var(--mint); }
+.dot.on.near { background: #ffd24a; }
 .dot.on.over { background: #ff5c5c; }
 .dot.on.nogoal { background: #9d8fb0; }
 .week .sel .dot.on, .cal .sel .dot.on { background: #0b6b39; }
+.week .sel .dot.on.near, .cal .sel .dot.on.near { background: #8a5a00; }
 .week .sel .dot.on.over, .cal .sel .dot.on.over { background: #b00020; }
 .week .sel .dot.on.nogoal, .cal .sel .dot.on.nogoal { background: var(--on-lavender); }
 .jump { align-self: center; margin: -6px 0; }
@@ -169,11 +174,13 @@ button.link { display: inline-flex; align-items: center; gap: 6px; background: n
 .ring .bg { stroke: var(--lavender-soft); }
 .ring .fg { stroke: var(--lavender); stroke-linecap: round; transition: stroke 0.4s ease; }
 .ring .fg.over { stroke: var(--rose); }
+.ring .fg.near { stroke: var(--butter); }
 .ring-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .big { font-family: var(--heading); font-weight: 400; font-size: 46px; line-height: 0.95; color: #fff; letter-spacing: -0.02em; }
 .ring-in .muted, .left .muted { font-size: 13px; font-weight: 600; }
 .left .big { color: var(--mint-ink); }
 .left.neg .big { color: var(--rose-ink); }
+.left.near .big { color: var(--butter); }
 .macros { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .macro { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; align-items: center; height: var(--tall); padding: 12px 2px 11px; border-radius: 20px; text-align: center; background: color-mix(in oklab, var(--c) 11%, var(--solid)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 30%, transparent), inset 0 1px 0 #ffffff0d; }
 .macro .micon { width: 20px; height: 20px; color: color-mix(in oklab, var(--c) 35%, #fff); }

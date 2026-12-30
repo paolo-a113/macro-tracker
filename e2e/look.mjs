@@ -323,6 +323,41 @@ try {
   ok((await cal.locator("ul.list li").count()) > 45, "My foods lists every food, past the first 40", String(await cal.locator("ul.list li").count()));
   await cal.locator(".tabbar").getByRole("button", { name: "Log" }).click();
 
+  // ---------- a little over ----------
+  await post("/api/targets", { effective_from: day(-12), kcal: 1850, kcal_max: 2000, protein_g: 150, carbs_g: 200, fat_g: 65 }, "PUT");
+  await post("/api/targets", { effective_from: day(-11), kcal: 2000, protein_g: 150, carbs_g: 200, fat_g: 65 }, "PUT");
+  await post("/api/entries", { date: day(-12), servings: 1, food: { ...bowl, name: "Bit much", kcal: 1930 } });
+  await cal.goto(BASE + "/?sky=22:30");
+  await cal.locator("ul.entries li").first().waitFor();
+  await cal.locator(".date-label").click();
+  const range = cal.getByRole("dialog").locator(".calendar");
+  await range.locator(".dot.on").first().waitFor();
+  const cell = range.locator(`[data-date="${day(-12)}"]`).last();
+  if (!(await cell.count())) await range.getByRole("button", { name: "Previous month" }).click();
+  await cal.waitForTimeout(600);
+  ok((await cell.locator(".dot").evaluate((e) => getComputedStyle(e).backgroundColor)) === "rgb(255, 210, 74)", "a day a little over has a yellow dot");
+  await cell.click();
+  await cal.getByRole("dialog").waitFor({ state: "detached" });
+  await cal.waitForTimeout(1200);
+  ok((await cal.locator(".ring-in.near").count()) === 1 && /80\s+kcal over/.test(await cal.locator(".ring-in").innerText()), "the ring is yellow, not rose, a little over", await cal.locator(".ring-in").innerText());
+  await checkContrast(cal, "a little over");
+  await shot(cal, "n4-near");
+
+  await cal.locator(".tabbar").getByRole("button", { name: "Settings" }).click();
+  await cal.locator("ul.history li").first().waitFor();
+  await cal.getByLabel("Calories").fill("1500");
+  await cal.getByLabel("Max kcal").fill("1400");
+  await cal.getByRole("button", { name: "Save targets" }).click();
+  await cal.getByText(/can't be lower/).waitFor();
+  await cal.getByLabel("Max kcal").fill("1820");
+  await cal.getByRole("button", { name: "Save targets" }).click();
+  await cal.getByText(/Saved\./).waitFor();
+  ok(/1500–1820 kcal|1,500–1,820 kcal/.test(await cal.locator("ul.history li").first().innerText()), "the goal and max can be changed in Settings", await cal.locator("ul.history li").first().innerText());
+  await cal.waitForTimeout(500);
+  await checkContrast(cal, "settings");
+  await shot(cal, "n5-settings");
+  await cal.locator(".tabbar").getByRole("button", { name: "Log" }).click();
+
   // ---------- the sky through the day ----------
   const tones = [];
   for (const [name, at] of [["sunrise", "07:25"], ["morning", "09:30"], ["noon", "12:15"], ["golden", "16:10"], ["sunset", "17:00"], ["dusk", "17:25"], ["night", "23:30"]]) {

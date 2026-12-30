@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api.ts";
 import { addDays, dayOfMonth, daySubtitle, dayTitle, label, todayStr, weekDates, weekdayLetter } from "../dates.ts";
-import { dayDot } from "../dots.ts";
+import { dayDot, standing } from "../dots.ts";
 import { entryMacros, fmt } from "../format.ts";
 import { Num, liquid, soft, spring } from "../motion.tsx";
 import { Bloom } from "./Bloom.tsx";
 import type { ToastAction } from "../App.tsx";
-import type { DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
+import type { Targets, DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
 import { AddFood } from "./AddFood.tsx";
 import { DaySheet } from "./Calendar.tsx";
 import { DatesDialog } from "./DatesDialog.tsx";
@@ -23,11 +23,13 @@ import { ReviewSheet } from "./ReviewSheet.tsx";
 const RING = 2 * Math.PI * 64;
 
 /** Calories are a limit, so the ring starts full and empties as you eat. Without a target it just counts. */
-function Ring(props: { eaten: number; target?: number; glow: number }) {
+function Ring(props: { eaten: number; target?: number; max?: number | null; glow: number }) {
   const { eaten, target } = props;
   // From the rounded figures on screen, so "eaten" and "left" always add up to the target.
   const left = target ? Math.round(target) - Math.round(eaten) : null;
   const over = left !== null && left < 0;
+  // Over the goal but within the max warns in yellow rather than rose.
+  const near = over && standing(eaten, target!, props.max) === "near";
   const part = !target ? 0 : over ? 1 : left! / target;
   // Where the arc last stood, so restarting it for the glow continues from there. Zero on first open: it draws itself.
   const drawn = useRef(0);
@@ -37,7 +39,7 @@ function Ring(props: { eaten: number; target?: number; glow: number }) {
         <circle className="bg" cx="72" cy="72" r="64" />
         <motion.circle
           key={props.glow}
-          className={`fg ${over ? "over" : ""} ${props.glow ? "glow" : ""}`}
+          className={`fg ${near ? "near" : over ? "over" : ""} ${props.glow ? "glow" : ""}`}
           cx="72"
           cy="72"
           r="64"
@@ -48,7 +50,7 @@ function Ring(props: { eaten: number; target?: number; glow: number }) {
           transition={liquid}
         />
       </svg>
-      <div className={`ring-in ${left === null ? "" : "left"} ${over ? "neg" : ""}`}>
+      <div className={`ring-in ${left === null ? "" : "left"} ${near ? "near" : over ? "neg" : ""}`}>
         <div className={left === null ? "big eaten" : "big"}>
           <Num value={left === null ? eaten : Math.abs(left)} from={left === null ? 0 : Math.round(target!)} />
         </div>
@@ -106,7 +108,7 @@ function summary(t: Macros, g: Macros): string {
   return `${rest(t.kcal, g.kcal, "left", "over", "calories")}. Protein: ${rest(t.protein_g, g.protein_g, "to go", "past the goal", "grams")}. Carbs: ${rest(t.carbs_g, g.carbs_g, "left", "over", "grams")}. Fat: ${rest(t.fat_g, g.fat_g, "left", "over", "grams")}. Amounts eaten`;
 }
 
-function Totals(props: { date: string; totals: Macros; targets: Macros | null; onSettings: () => void }) {
+function Totals(props: { date: string; totals: Macros; targets: Targets | null; onSettings: () => void }) {
   const { totals: t, targets: g } = props;
   // Counts the times food was added while looking at this day; each one sends out a ripple.
   const [ripples, setRipples] = useState(0);
@@ -122,7 +124,7 @@ function Totals(props: { date: string; totals: Macros; targets: Macros | null; o
         {ripples > 0 && <span key={ripples} className="splash" />}
       </div>
       <button type="button" className="pane" disabled={!g} aria-expanded={g ? open : undefined} aria-label={g ? summary(t, g) : undefined} onClick={() => setOpen(!open)}>
-        <Ring eaten={t.kcal} target={g?.kcal} glow={ripples} />
+        <Ring eaten={t.kcal} target={g?.kcal} max={g?.kcal_max} glow={ripples} />
         <div className="macros">
           <Macro label="Protein" value={t.protein_g} target={g?.protein_g} kind="p" />
           <Macro label="Carbs" value={t.carbs_g} target={g?.carbs_g} kind="c" />

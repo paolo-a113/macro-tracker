@@ -275,7 +275,9 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
   if (method === "PUT" && path === "/api/targets") {
     const b = await body(req);
     const t = macros(b, false) as Macros;
-    await store.setTargets(db, date(b.effective_from, "effective_from"), t);
+    const kcal_max = b.kcal_max === undefined || b.kcal_max === null ? null : num(b.kcal_max, "kcal_max", { min: 0, max: 100000 });
+    if (kcal_max !== null && kcal_max < t.kcal) throw new HttpError(400, "The calorie max can't be lower than the goal");
+    await store.setTargets(db, date(b.effective_from, "effective_from"), { ...t, kcal_max });
     return json(200, { ok: true });
   }
 

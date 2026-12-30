@@ -1,5 +1,5 @@
 import { MACRO_FIELDS } from "../src/types.ts";
-import type { DayData, DaySummary, Entry, Food, Macros, NewFood } from "../src/types.ts";
+import type { DayData, DaySummary, Entry, Food, Macros, NewFood, Targets } from "../src/types.ts";
 import { HttpError, round } from "./http.ts";
 import { rankFoods } from "./rank.ts";
 import { spriteKey, spriteSubject } from "./sprites.ts";
@@ -23,21 +23,21 @@ const marks = (n: number) => Array.from({ length: n }, (_, i) => `?${i + 1}`).jo
 
 // ---------- targets ----------
 
-export async function targetsFor(db: D1Database, date: string): Promise<Macros | null> {
+export async function targetsFor(db: D1Database, date: string): Promise<Targets | null> {
   return db
-    .prepare("select kcal, protein_g, carbs_g, fat_g from targets where effective_from <= ?1 order by effective_from desc limit 1")
+    .prepare("select kcal, protein_g, carbs_g, fat_g, kcal_max from targets where effective_from <= ?1 order by effective_from desc limit 1")
     .bind(date)
-    .first<Macros>();
+    .first<Targets>();
 }
 
-export async function setTargets(db: D1Database, effectiveFrom: string, m: Macros) {
+export async function setTargets(db: D1Database, effectiveFrom: string, m: Targets) {
   await db
     .prepare(
-      `insert into targets (effective_from, kcal, protein_g, carbs_g, fat_g) values (?1, ?2, ?3, ?4, ?5)
+      `insert into targets (effective_from, kcal, protein_g, carbs_g, fat_g, kcal_max) values (?1, ?2, ?3, ?4, ?5, ?6)
        on conflict(effective_from) do update set kcal = excluded.kcal, protein_g = excluded.protein_g,
-         carbs_g = excluded.carbs_g, fat_g = excluded.fat_g`,
+         carbs_g = excluded.carbs_g, fat_g = excluded.fat_g, kcal_max = excluded.kcal_max`,
     )
-    .bind(effectiveFrom, m.kcal, m.protein_g, m.carbs_g, m.fat_g)
+    .bind(effectiveFrom, m.kcal, m.protein_g, m.carbs_g, m.fat_g, m.kcal_max)
     .run();
 }
 
@@ -69,7 +69,8 @@ export async function listDays(db: D1Database, from: string, to: string): Promis
       `select date,
          round(sum(kcal * servings), 1) as kcal, round(sum(protein_g * servings), 1) as protein_g,
          round(sum(carbs_g * servings), 1) as carbs_g, round(sum(fat_g * servings), 1) as fat_g,
-         (select kcal from targets where effective_from <= entries.date order by effective_from desc limit 1) as "limit"
+         (select kcal from targets where effective_from <= entries.date order by effective_from desc limit 1) as "limit",
+         (select kcal_max from targets where effective_from <= entries.date order by effective_from desc limit 1) as "max"
        from entries where date >= ?1 and date <= ?2 group by date order by date`,
     )
     .bind(from, to)

@@ -1,4 +1,4 @@
-import type { DayData, DaySummary, Entry, Food, Macros, NewFood, ParsedItem, ParseResult } from "./types.ts";
+import type { DayData, DaySummary, Entry, Food, Macros, NewFood, ParsedItem, ParseResult, Targets } from "./types.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -65,6 +65,6 @@ export const api = {
   updateFood: (id: number, f: Partial<NewFood>) => request<Food>(`/api/foods/${id}`, send("PATCH", f)),
   deleteFood: (id: number) => request(`/api/foods/${id}`, send("DELETE")),
 
-  targets: (date: string) => request<{ current: Macros | null; history: (Macros & { effective_from: string })[] }>(`/api/targets?date=${date}`),
-  setTargets: (effective_from: string, m: Macros) => request("/api/targets", send("PUT", { effective_from, ...m })),
+  targets: (date: string) => request<{ current: Targets | null; history: (Targets & { effective_from: string })[] }>(`/api/targets?date=${date}`),
+  setTargets: (effective_from: string, m: Targets) => request("/api/targets", send("PUT", { effective_from, ...m })),
 };

@@ -3,21 +3,22 @@ import { useEffect, useState } from "react";
 import { api } from "../api.ts";
 import { addDays, longDate, todayStr } from "../dates.ts";
 import { fmt } from "../format.ts";
-import type { Macros } from "../types.ts";
+import type { Targets } from "../types.ts";
 import { DateField, RangeField } from "./Calendar.tsx";
 import { MacroIcon, Pcf } from "./Macros.tsx";
 
 const FIELDS = [
-  ["kcal", "Calories", "at most"],
+  ["kcal", "Calories", "goal"],
+  ["kcal_max", "Max kcal", "yellow up to"],
   ["protein_g", "Protein (g)", "at least"],
   ["carbs_g", "Carbs (g)", "at most"],
   ["fat_g", "Fat (g)", "at most"],
 ] as const;
 
 export function SettingsPage() {
-  const [values, setValues] = useState<Record<string, string>>({ kcal: "", protein_g: "", carbs_g: "", fat_g: "" });
+  const [values, setValues] = useState<Record<string, string>>({ kcal: "", kcal_max: "", protein_g: "", carbs_g: "", fat_g: "" });
   const [from, setFrom] = useState(todayStr());
-  const [history, setHistory] = useState<(Macros & { effective_from: string })[]>([]);
+  const [history, setHistory] = useState<(Targets & { effective_from: string })[]>([]);
   const [msg, setMsg] = useState("");
   const [exportFrom, setExportFrom] = useState(addDays(todayStr(), -89));
   const [exportTo, setExportTo] = useState(todayStr());
@@ -25,21 +26,27 @@ export function SettingsPage() {
   const load = async () => {
     const r = await api.targets(todayStr());
     setHistory(r.history);
-    if (r.current) setValues({ kcal: String(r.current.kcal), protein_g: String(r.current.protein_g), carbs_g: String(r.current.carbs_g), fat_g: String(r.current.fat_g) });
+    if (r.current) setValues({ kcal: String(r.current.kcal), kcal_max: String(r.current.kcal_max ?? ""), protein_g: String(r.current.protein_g), carbs_g: String(r.current.carbs_g), fat_g: String(r.current.fat_g) });
   };
   useEffect(() => {
     void load();
   }, []);
 
   async function save() {
-    const m: Record<string, number> = {};
+    const m: Record<string, number | null> = {};
     for (const [k, label] of FIELDS) {
+      // The max is optional: left empty, anything over the goal is simply over.
+      if (k === "kcal_max" && values[k].trim() === "") {
+        m[k] = null;
+        continue;
+      }
       const n = Number(values[k]);
       if (values[k].trim() === "" || !Number.isFinite(n) || n < 0) return setMsg(`${label} must be a number, 0 or more.`);
       m[k] = n;
     }
+    if (m.kcal_max !== null && m.kcal_max! < m.kcal!) return setMsg("The max can't be lower than the calorie goal.");
     try {
-      await api.setTargets(from, m as unknown as Macros);
+      await api.setTargets(from, m as unknown as Targets);
       setMsg(`Saved. These apply from ${longDate(from)} onward; earlier days keep their old targets.`);
       await load();
     } catch (e) {
@@ -52,16 +59,18 @@ export function SettingsPage() {
       <h1 className="title">Settings</h1>
       <div className="card form">
         <h3>Daily targets</h3>
-        <div className="row4">
-          {FIELDS.map(([k, label, rule]) => (
-            <label key={k}>
-              <span>
-                {k !== "kcal" && <MacroIcon kind={k[0] as "p" | "c" | "f"} />} {label} <em>{rule}</em>
-              </span>
-              <input inputMode="decimal" value={values[k]} onChange={(e) => setValues({ ...values, [k]: e.target.value })} />
-            </label>
-          ))}
-        </div>
+        {[FIELDS.slice(0, 2), FIELDS.slice(2)].map((group) => (
+          <div key={group[0][0]} className={group.length === 2 ? "row2" : "row3"}>
+            {group.map(([k, label, rule]) => (
+              <label key={k}>
+                <span>
+                  {!k.startsWith("kcal") && <MacroIcon kind={k[0] as "p" | "c" | "f"} />} {label} <em>{rule}</em>
+                </span>
+                <input inputMode="decimal" value={values[k]} onChange={(e) => setValues({ ...values, [k]: e.target.value })} />
+              </label>
+            ))}
+          </div>
+        ))}
         <DateField label="Applies from" value={from} onChange={setFrom} />
         <button className="primary" onClick={save}>
           Save targets
@@ -71,7 +80,7 @@ export function SettingsPage() {
           <ul className="history">
             {history.map((h) => (
               <li key={h.effective_from}>
-                <b>{longDate(h.effective_from)}</b> · {fmt(h.kcal)} kcal · <Pcf p={h.protein_g} c={h.carbs_g} f={h.fat_g} />
+                <b>{longDate(h.effective_from)}</b> · {fmt(h.kcal)}{h.kcal_max ? `–${fmt(h.kcal_max)}` : ""} kcal · <Pcf p={h.protein_g} c={h.carbs_g} f={h.fat_g} />
               </li>
             ))}
           </ul>

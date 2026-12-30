@@ -40,17 +40,23 @@ export interface Entry extends Macros {
   sprite_id?: string | null;
 }
 
+/** A day's targets. Calories have an optional max above the goal; up to it is only "a little over". */
+export interface Targets extends Macros {
+  kcal_max: number | null;
+}
+
 export interface DayData {
   date: string;
   entries: Entry[];
   totals: Macros;
-  targets: Macros | null;
+  targets: Targets | null;
 }
 
 export interface DaySummary extends Macros {
   date: string;
-  /** The calorie limit in force that day, if one was set. */
+  /** The calorie goal and max in force that day, if set. */
   limit: number | null;
+  max: number | null;
 }
 
 export interface NewFood extends Macros {
