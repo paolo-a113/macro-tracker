@@ -54,6 +54,24 @@ export interface Targets extends Macros {
   sodium_max?: number | null;
   sugar_max?: number | null;
   creatine_min?: number | null;
+  /** How much of a workout's calories are added to the day, in percent. */
+  workout_pct?: number | null;
+}
+
+export interface NewWorkout {
+  date: string;
+  /** When it started, as the export wrote it; null for one typed in. */
+  start: string | null;
+  type: string;
+  minutes: number | null;
+  distance_mi: number | null;
+  /** Active calories: burned on top of resting. */
+  kcal: number;
+  source: string;
+}
+
+export interface Workout extends NewWorkout {
+  id: number;
 }
 
 /** A day's side totals. "partial" means some food that day has no number, so the total is a floor. */
@@ -71,6 +89,9 @@ export interface DayData {
   totals: Macros;
   targets: Targets | null;
   trackers: Trackers;
+  workouts: Workout[];
+  /** Calories the workouts added; the targets above already include them. */
+  bonus: number;
 }
 
 export interface DaySummary extends Macros {

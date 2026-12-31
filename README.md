@@ -53,6 +53,12 @@ the max, and red beyond it. Opening food from another day offers **Log today**, 
 Creatine, sodium and sugar have small trackers under the macros. Tap creatine once to log the day's dose; sodium and sugar come
 from your foods, with a "+" when some food has no number. All targets and amounts can be edited in the app.
 
+### Workouts
+
+Settings reads an Apple Health export.zip on the device and keeps only the workouts. A share of each day's active calories (80% by
+default) is added to that day's calorie goal and max. Where Garmin recorded a day, other apps' workouts that day are ignored.
+A workout can also be added by hand; a later import replaces it.
+
 ### AI setup
 
 The app works without AI (search, manual entry, barcodes). To turn on describing and photographing, set a pay-as-you-go key:

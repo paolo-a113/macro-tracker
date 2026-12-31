@@ -390,6 +390,55 @@ try {
   ok(/200\+/.test(await cal.locator(".mini.sodium").innerText()), "a food's sodium can be corrected", await cal.locator(".mini.sodium").innerText());
   await shot(cal, "n7-frost-full", true);
 
+  // ---------- workouts ----------
+  const xml = (rows) => Buffer.from('<?xml version="1.0"?>\n<HealthData locale="en_US">\n' + rows.map(([d, t, kcal, src]) => ` <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="30" durationUnit="min" sourceName="${src}" startDate="${d} ${t}:00 -0800">\n  <WorkoutStatistics type="HKQuantityTypeIdentifierActiveEnergyBurned" sum="${kcal}" unit="Cal"/>\n </Workout>\n`).join("") + "</HealthData>\n");
+  await post("/api/targets", { effective_from: day(-11), kcal: 1500, kcal_max: 1820, protein_g: 150, carbs_g: 200, fat_g: 65, sodium_max: 2300, sugar_max: 36, creatine_min: 5, workout_pct: 80 }, "PUT");
+  await cal.goto(BASE + "/?sky=22:30");
+  await cal.locator(".ring").waitFor();
+  const leftNow = async () => Number((await cal.locator(".ring .big").innerText()).replace(/\D/g, ""));
+  await cal.waitForTimeout(1200);
+  const overBefore = await leftNow();
+  await cal.locator(".pane").click();
+  await cal.getByRole("button", { name: "Add workout" }).click();
+  await cal.getByLabel("Calories burned").fill("250");
+  await cal.getByRole("button", { name: "Save", exact: true }).click();
+  await cal.locator(".bonus").waitFor();
+  await cal.waitForTimeout(1200);
+  ok((await cal.locator(".bonus").innerText()) === "+200 workout" && (await leftNow()) === overBefore - 200, "a typed workout adds 80% to the day", `${overBefore} -> ${await leftNow()}`);
+  await cal.locator(".tabbar").getByRole("button", { name: "Settings" }).click();
+  await cal.locator('input[type="file"]').setInputFiles({ name: "export.xml", mimeType: "text/xml", buffer: xml([[day(0), "07:00", 260, "Connect"], [day(0), "07:05", 260, "Cal AI"], [day(-1), "08:00", 500, "Connect"]]) });
+  await cal.getByRole("status").filter({ hasText: /new workout/ }).waitFor();
+  ok(/2 new workouts on 2 days\. 1 typed entry replaced/.test(await cal.getByRole("status").innerText()), "import skips copies and replaces what was typed", await cal.getByRole("status").innerText());
+  await cal.waitForTimeout(400);
+  await shot(cal, "n8-import", true);
+  await checkContrast(cal, "settings with import");
+  await cal.locator('input[type="file"]').setInputFiles({ name: "export.xml", mimeType: "text/xml", buffer: xml([[day(0), "07:00", 260, "Connect"]]) });
+  await cal.getByRole("status").filter({ hasText: /up to date/ }).waitFor();
+  ok(true, "importing again adds nothing");
+  await cal.locator(".tabbar").getByRole("button", { name: "Log" }).click();
+  await cal.locator(".bonus", { hasText: "+208" }).waitFor();
+  await cal.locator(".pane").click();
+  await cal.locator(".workout").waitFor();
+  await cal.waitForTimeout(1000);
+  await shot(cal, "n9-workout");
+  await checkContrast(cal, "workout details");
+  await cal.locator(".workout").click();
+  await cal.getByRole("button", { name: "Delete workout" }).click();
+  await cal.locator(".bonus").waitFor({ state: "detached" });
+  ok(true, "a workout can be deleted, and the extra goes with it");
+
+  // ---------- frost and the day menu ----------
+  await cal.getByRole("button", { name: "Day options" }).click();
+  await cal.waitForTimeout(500);
+  await cal.mouse.click(20, 300);
+  await cal.locator(".menu").waitFor({ state: "detached", timeout: 3000 }).then(() => ok(true, "tapping anywhere else closes the day menu"), () => ok(false, "tapping anywhere else closes the day menu"));
+
+  await cal.getByRole("button", { name: "Day options" }).click();
+  await cal.getByRole("button", { name: "Add workout" }).last().click({ timeout: 3000 });
+  await cal.getByLabel("Calories burned").waitFor({ timeout: 3000 }).then(() => ok(true, "the day menu's items can be tapped"), () => ok(false, "the day menu's items can be tapped"));
+  await cal.getByRole("button", { name: "Close" }).click();
+  await cal.getByRole("dialog").waitFor({ state: "detached" });
+
   // ---------- the sky through the day ----------
   const tones = [];
   for (const [name, at] of [["sunrise", "07:25"], ["morning", "09:30"], ["noon", "12:15"], ["golden", "16:10"], ["sunset", "17:00"], ["dusk", "17:25"], ["night", "23:30"]]) {

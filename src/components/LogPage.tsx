@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, CopyPlus, Ellipsis, ListChecks, MoveRight, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, CopyPlus, Dumbbell, Ellipsis, ListChecks, MoveRight, Plus, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -9,7 +9,7 @@ import { entryMacros, fmt } from "../format.ts";
 import { Num, liquid, soft, spring } from "../motion.tsx";
 import { Bloom } from "./Bloom.tsx";
 import type { ToastAction } from "../App.tsx";
-import type { Targets, Trackers, DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
+import type { Workout, Targets, Trackers, DayData, DaySummary, Entry, Macros, ParseResult } from "../types.ts";
 import { AddFood } from "./AddFood.tsx";
 import { DaySheet } from "./Calendar.tsx";
 import { DatesDialog } from "./DatesDialog.tsx";
@@ -17,13 +17,14 @@ import { MacroIcon, Pcf } from "./Macros.tsx";
 import { FoodSprite } from "./FoodSprite.tsx";
 import { EntrySheet } from "./EntrySheet.tsx";
 import { DESKTOP, useMedia } from "../useMedia.ts";
+import { WorkoutSheet } from "./WorkoutSheet.tsx";
 import { LogBar } from "./LogBar.tsx";
 import { ReviewSheet } from "./ReviewSheet.tsx";
 
 const RING = 2 * Math.PI * 64;
 
 /** Calories are a limit, so the ring starts full and empties as you eat. Without a target it just counts. */
-function Ring(props: { eaten: number; target?: number; max?: number | null; glow: number }) {
+function Ring(props: { eaten: number; target?: number; max?: number | null; bonus: number; glow: number }) {
   const { eaten, target } = props;
   // From the rounded figures on screen, so "eaten" and "left" always add up to the target.
   const left = target ? Math.round(target) - Math.round(eaten) : null;
@@ -55,6 +56,7 @@ function Ring(props: { eaten: number; target?: number; max?: number | null; glow
           <Num value={left === null ? eaten : Math.abs(left)} from={left === null ? 0 : Math.round(target!)} />
         </div>
         <div className="muted">{left === null ? "kcal eaten" : over ? "kcal over" : "kcal left"}</div>
+        {left !== null && props.bonus > 0 && <div className="bonus">+{props.bonus} workout</div>}
       </div>
     </div>
   );
@@ -139,7 +141,7 @@ function CreatineAmount(props: { value: number; onSave: (g: number) => void }) {
   );
 }
 
-function Totals(props: { trackers: Trackers; onCreatine: (g: number) => void; date: string; totals: Macros; targets: Targets | null; onSettings: () => void }) {
+function Totals(props: { workouts: Workout[]; bonus: number; onWorkout: (w: Workout | null) => void; trackers: Trackers; onCreatine: (g: number) => void; date: string; totals: Macros; targets: Targets | null; onSettings: () => void }) {
   const { totals: t, targets: g, trackers: side } = props;
   const dose = g?.creatine_min || 5;
   // Counts the times food was added while looking at this day; each one sends out a ripple.
@@ -156,8 +158,8 @@ function Totals(props: { trackers: Trackers; onCreatine: (g: number) => void; da
         {ripples > 0 && <span key={ripples} className="splash" />}
       </div>
       <div className="panegrid">
-        <button type="button" className="pane" disabled={!g} aria-expanded={g ? open : undefined} aria-label={g ? summary(t, g) : undefined} onClick={() => setOpen(!open)}>
-          <Ring eaten={t.kcal} target={g?.kcal} max={g?.kcal_max} glow={ripples} />
+        <button type="button" className="pane" disabled={!g} aria-expanded={g ? open : undefined} aria-label={g ? summary(t, g) + (props.bonus ? `, including ${props.bonus} from workouts` : "") : undefined} onClick={() => setOpen(!open)}>
+          <Ring eaten={t.kcal} target={g?.kcal} max={g?.kcal_max} bonus={props.bonus} glow={ripples} />
         </button>
         {/* The same switch as the ring, for fingers; keyboards and screen readers use the ring. */}
         <div className="macros" onClick={() => g && setOpen(!open)}>
@@ -219,6 +221,25 @@ function Totals(props: { trackers: Trackers; onCreatine: (g: number) => void; da
                 </div>
               ))}
             </dl>
+            <div className="workouts">
+              {props.bonus > 0 && (
+                <p className="note">
+                  Goal {Math.round(g.kcal) - props.bonus} + {props.bonus} from workouts ({fmt(g.workout_pct ?? 0)}% of {Math.round(props.workouts.reduce((n, w) => n + w.kcal, 0))} burned).
+                </p>
+              )}
+              {props.workouts.map((w) => (
+                <button key={w.id} type="button" className="workout" onClick={() => props.onWorkout(w)}>
+                  <span>
+                    {w.type}
+                    <small>{[w.minutes && `${fmt(w.minutes)} min`, w.distance_mi && `${fmt(w.distance_mi, 1)} mi`].filter(Boolean).join(" · ")}</small>
+                  </span>
+                  <b>{Math.round(w.kcal)} kcal</b>
+                </button>
+              ))}
+              <button type="button" className="link" onClick={() => props.onWorkout(null)}>
+                <Plus /> Add workout
+              </button>
+            </div>
             <CreatineAmount value={side.creatine_g} onSave={props.onCreatine} />
             {(side.sodium_partial || side.sugar_partial) && <p className="note">A “+” means some food that day has no sodium or sugar number.</p>}
           </motion.div>
@@ -255,6 +276,8 @@ export function LogPage(props: {
   const [error, setError] = useState("");
   const [menu, setMenu] = useState(false);
   const [picking, setPicking] = useState(false);
+  // null adds a new one; undefined means the sheet is closed.
+  const [workout, setWorkout] = useState<Workout | null | undefined>(undefined);
   const desktop = useMedia(DESKTOP);
   const touch = useRef<{ x: number; y: number } | null>(null);
 
@@ -393,6 +416,9 @@ export function LogPage(props: {
           totals={day.totals}
           targets={day.targets}
           trackers={day.trackers}
+          workouts={day.workouts}
+          bonus={day.bonus}
+          onWorkout={setWorkout}
           onSettings={props.onSettings}
           onCreatine={(grams) => void api.setCreatine(day.date, grams).then(reload, (e) => say(e instanceof Error ? e.message : "Could not save"))}
         />
@@ -419,7 +445,7 @@ export function LogPage(props: {
                 </button>
               </span>
             )}
-            {entries.length > 0 && !selecting && (
+            {!selecting && (
               <span className="menu-wrap">
                 <button className="round plain" aria-label="Day options" aria-expanded={menu} onClick={() => setMenu(!menu)}>
                   <Ellipsis />
@@ -427,14 +453,21 @@ export function LogPage(props: {
                 <AnimatePresence>
                   {menu && (
                     <>
-                      <div className="menu-away" onClick={() => setMenu(false)} />
+                      {createPortal(<div className="menu-away" onClick={() => setMenu(false)} />, document.body)}
                       <motion.div className="menu" {...soft} transition={spring}>
-                        <button onClick={() => { setMenu(false); setSelecting(true); }}>
-                          <ListChecks /> Select
+                        <button onClick={() => { setMenu(false); setWorkout(null); }}>
+                          <Dumbbell /> Add workout
                         </button>
-                        <button onClick={() => { setMenu(false); copyWholeDay(); }}>
-                          <CopyPlus /> Copy day to…
-                        </button>
+                        {entries.length > 0 && (
+                          <>
+                            <button onClick={() => { setMenu(false); setSelecting(true); }}>
+                              <ListChecks /> Select
+                            </button>
+                            <button onClick={() => { setMenu(false); copyWholeDay(); }}>
+                              <CopyPlus /> Copy day to…
+                            </button>
+                          </>
+                        )}
                       </motion.div>
                     </>
                   )}
@@ -494,6 +527,7 @@ export function LogPage(props: {
 
       <AnimatePresence>
         {picking && <DaySheet key="day" title="Pick a day" value={date} onPick={setDate} onClose={() => setPicking(false)} />}
+        {workout !== undefined && <WorkoutSheet key="workout" date={date} workout={workout ?? undefined} onClose={() => setWorkout(undefined)} onChanged={reload} />}
         {review && <ReviewSheet key="review" date={date} initial={review} onClose={() => setReview(null)} onLogged={reload} />}
         {adding && <AddFood key="add" date={date} onClose={() => setAdding(false)} onChanged={reload} />}
         {editing && (

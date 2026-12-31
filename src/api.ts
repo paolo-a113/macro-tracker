@@ -1,4 +1,4 @@
-import type { DayData, DaySummary, Entry, Food, Macros, NewFood, ParsedItem, ParseResult, Targets } from "./types.ts";
+import type { DayData, DaySummary, Entry, Food, Macros, NewFood, ParsedItem, ParseResult, Targets, Workout, NewWorkout } from "./types.ts";
 
 export class ApiError extends Error {
   status: number;
@@ -50,6 +50,10 @@ export const api = {
   day: (date: string) => request<DayData>(`/api/day/${date}`),
   days: (from: string, to: string) => request<DaySummary[]>(`/api/days?from=${from}&to=${to}`),
 
+  addWorkout: (w: { date: string; type: string; kcal: number; minutes: number | null }) => request<Workout>("/api/workouts", send("POST", w)),
+  updateWorkout: (id: number, w: { type: string; kcal: number; minutes: number | null }) => request(`/api/workouts/${id}`, send("PATCH", w)),
+  deleteWorkout: (id: number) => request(`/api/workouts/${id}`, send("DELETE")),
+  importWorkouts: (workouts: NewWorkout[]) => request<{ found: number; added: number; days: number; replaced: number }>("/api/workouts/import", send("POST", { workouts })),
   setCreatine: (date: string, grams: number) => request(`/api/creatine/${date}`, send("PUT", { grams })),
   addEntry: (input: EntryInput) => request<Entry>("/api/entries", send("POST", input)),
   logAgain: (input: { from: number; date: string; servings: number; note: string; food: NewFood }) => request<Entry>("/api/entries", send("POST", input)),

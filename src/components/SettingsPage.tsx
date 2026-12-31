@@ -5,6 +5,7 @@ import { addDays, longDate, todayStr } from "../dates.ts";
 import { fmt } from "../format.ts";
 import type { Targets } from "../types.ts";
 import { DateField, RangeField } from "./Calendar.tsx";
+import { ImportCard } from "./ImportCard.tsx";
 import { MacroIcon, Pcf } from "./Macros.tsx";
 
 const FIELDS = [
@@ -16,12 +17,13 @@ const FIELDS = [
   ["creatine_min", "Creatine g", "at least"],
   ["sodium_max", "Sodium mg", "at most"],
   ["sugar_max", "Sugar g", "at most"],
+  ["workout_pct", "Workout credit %", "of the burn is added"],
 ] as const;
 
-const OPTIONAL = new Set<string>(["kcal_max", "creatine_min", "sodium_max", "sugar_max"]);
+const OPTIONAL = new Set<string>(["kcal_max", "creatine_min", "sodium_max", "sugar_max", "workout_pct"]);
 
 export function SettingsPage() {
-  const [values, setValues] = useState<Record<string, string>>({ kcal: "", kcal_max: "", protein_g: "", carbs_g: "", fat_g: "", creatine_min: "", sodium_max: "", sugar_max: "" });
+  const [values, setValues] = useState<Record<string, string>>({ kcal: "", kcal_max: "", protein_g: "", carbs_g: "", fat_g: "", creatine_min: "", sodium_max: "", sugar_max: "", workout_pct: "" });
   const [from, setFrom] = useState(todayStr());
   const [history, setHistory] = useState<(Targets & { effective_from: string })[]>([]);
   const [msg, setMsg] = useState("");
@@ -31,7 +33,7 @@ export function SettingsPage() {
   const load = async () => {
     const r = await api.targets(todayStr());
     setHistory(r.history);
-    if (r.current) setValues({ kcal: String(r.current.kcal), kcal_max: String(r.current.kcal_max ?? ""), protein_g: String(r.current.protein_g), carbs_g: String(r.current.carbs_g), fat_g: String(r.current.fat_g), creatine_min: String(r.current.creatine_min ?? ""), sodium_max: String(r.current.sodium_max ?? ""), sugar_max: String(r.current.sugar_max ?? "") });
+    if (r.current) setValues({ kcal: String(r.current.kcal), kcal_max: String(r.current.kcal_max ?? ""), protein_g: String(r.current.protein_g), carbs_g: String(r.current.carbs_g), fat_g: String(r.current.fat_g), creatine_min: String(r.current.creatine_min ?? ""), sodium_max: String(r.current.sodium_max ?? ""), sugar_max: String(r.current.sugar_max ?? ""), workout_pct: String(r.current.workout_pct ?? "") });
   };
   useEffect(() => {
     void load();
@@ -64,8 +66,8 @@ export function SettingsPage() {
       <h1 className="title">Settings</h1>
       <div className="card form">
         <h3>Daily targets</h3>
-        {[FIELDS.slice(0, 2), FIELDS.slice(2, 5), FIELDS.slice(5)].map((group) => (
-          <div key={group[0][0]} className={group.length === 2 ? "row2" : "row3"}>
+        {[FIELDS.slice(0, 2), FIELDS.slice(2, 5), FIELDS.slice(5, 8), FIELDS.slice(8)].map((group) => (
+          <div key={group[0][0]} className={group.length === 3 ? "row3" : group.length === 2 ? "row2" : "form"}>
             {group.map(([k, label, rule]) => (
               <label key={k}>
                 <span>
@@ -91,6 +93,8 @@ export function SettingsPage() {
           </ul>
         )}
       </div>
+
+      <ImportCard />
 
       <div className="card form">
         <h3>Export daily totals</h3>

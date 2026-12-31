@@ -1,4 +1,5 @@
 import * as store from "./db.ts";
+import * as gym from "./workouts.ts";
 import type { Env } from "./env.ts";
 import { aiStatus, parseFood } from "./ai.ts";
 import { HttpError, body, bodyLimited, date, ids, json, macros, num, str } from "./http.ts";
@@ -6,7 +7,7 @@ import { isBarcode } from "./off.ts";
 import { photoResponse, purgeOldPhotos } from "./photos.ts";
 import { ensureSprite, spriteResponse } from "./sprites.ts";
 import { EXTRA_FIELDS } from "../src/types.ts";
-import type { Extras, Food, Macros, NewFood, ParsedItem, Source } from "../src/types.ts";
+import type { Extras, Food, Macros, NewFood, NewWorkout, ParsedItem, Source } from "../src/types.ts";
 
 export type { Env };
 
@@ -187,6 +188,18 @@ async function createEntry(db: D1Database, raw: any) {
   });
 }
 
+function cleanWorkout(raw: any, imported: boolean): NewWorkout {
+  return {
+    date: date(raw?.date),
+    start: imported ? str(raw?.start, "start", { required: true, max: 40 }) : null,
+    type: str(raw?.type, "type", { max: 60 }) || "Workout",
+    minutes: optional(raw?.minutes, "minutes"),
+    distance_mi: optional(raw?.distance_mi, "distance_mi"),
+    kcal: num(raw?.kcal, "kcal", { min: 1, max: 20000 }),
+    source: imported ? str(raw?.source, "source", { max: 60 }) : "",
+  };
+}
+
 async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
   const { method } = req;
   const path = url.pathname;
@@ -231,6 +244,29 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
     const { grams } = await body(req);
     await store.setCreatine(db, date(m[1]), num(grams, "grams", { min: 0, max: 100 }));
     return json(200, { ok: true });
+  }
+  if (method === "POST" && path === "/api/workouts") return json(201, await gym.addWorkout(db, cleanWorkout(await body(req), false)));
+  if (method === "POST" && path === "/api/workouts/import") {
+    const { workouts } = await bodyLimited(req, 1_000_000);
+    if (!Array.isArray(workouts) || workouts.length > 2000) throw new HttpError(400, "workouts must be a list of at most 2000");
+    return json(200, await gym.importWorkouts(db, workouts.map((w) => cleanWorkout(w, true))));
+  }
+  if ((m = path.match(/^\/api\/workouts\/(\d+)$/))) {
+    const id = Number(m[1]);
+    if (method === "PATCH") {
+      const b = await body(req);
+      const patch = {
+        ...(b.kcal !== undefined && { kcal: num(b.kcal, "kcal", { min: 1, max: 20000 }) }),
+        ...(b.type !== undefined && { type: str(b.type, "type", { max: 60 }) || "Workout" }),
+        ...(b.minutes !== undefined && { minutes: optional(b.minutes, "minutes") }),
+      };
+      if (!(await gym.updateWorkout(db, id, patch))) throw new HttpError(404, "Workout not found");
+      return json(200, { ok: true });
+    }
+    if (method === "DELETE") {
+      await gym.deleteWorkout(db, id);
+      return json(200, { ok: true });
+    }
   }
   if (method === "GET" && path === "/api/days") {
     const { from, to } = range(url);
@@ -303,7 +339,7 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
     // A phone still running the previous version does not send these, so they carry over.
     const before = await store.targetsFor(db, from);
     const side = (k: "sodium_max" | "sugar_max" | "creatine_min") => (b[k] === undefined ? (before?.[k] ?? null) : optional(b[k], k));
-    await store.setTargets(db, from, { ...t, kcal_max, sodium_max: side("sodium_max"), sugar_max: side("sugar_max"), creatine_min: side("creatine_min") });
+    await store.setTargets(db, from, { ...t, kcal_max, sodium_max: side("sodium_max"), sugar_max: side("sugar_max"), creatine_min: side("creatine_min"), workout_pct: b.workout_pct === undefined ? (before?.workout_pct ?? 80) : optional(b.workout_pct, "workout_pct") });
     return json(200, { ok: true });
   }
 

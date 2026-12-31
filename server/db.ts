@@ -1,5 +1,6 @@
 import { MACRO_FIELDS } from "../src/types.ts";
 import { EXTRA_FIELDS } from "../src/types.ts";
+import { workoutsOn } from "./workouts.ts";
 import type { DayData, DaySummary, Entry, Food, Macros, NewFood, Targets, Extras, Trackers } from "../src/types.ts";
 import { HttpError, round } from "./http.ts";
 import { rankFoods } from "./rank.ts";
@@ -26,7 +27,7 @@ const marks = (n: number) => Array.from({ length: n }, (_, i) => `?${i + 1}`).jo
 
 export async function targetsFor(db: D1Database, date: string): Promise<Targets | null> {
   return db
-    .prepare("select kcal, protein_g, carbs_g, fat_g, kcal_max, sodium_max, sugar_max, creatine_min from targets where effective_from <= ?1 order by effective_from desc limit 1")
+    .prepare("select kcal, protein_g, carbs_g, fat_g, kcal_max, sodium_max, sugar_max, creatine_min, workout_pct from targets where effective_from <= ?1 order by effective_from desc limit 1")
     .bind(date)
     .first<Targets>();
 }
@@ -34,12 +35,12 @@ export async function targetsFor(db: D1Database, date: string): Promise<Targets 
 export async function setTargets(db: D1Database, effectiveFrom: string, m: Targets) {
   await db
     .prepare(
-      `insert into targets (effective_from, kcal, protein_g, carbs_g, fat_g, kcal_max, sodium_max, sugar_max, creatine_min) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+      `insert into targets (effective_from, kcal, protein_g, carbs_g, fat_g, kcal_max, sodium_max, sugar_max, creatine_min, workout_pct) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
        on conflict(effective_from) do update set kcal = excluded.kcal, protein_g = excluded.protein_g,
          carbs_g = excluded.carbs_g, fat_g = excluded.fat_g, kcal_max = excluded.kcal_max,
-         sodium_max = excluded.sodium_max, sugar_max = excluded.sugar_max, creatine_min = excluded.creatine_min`,
+         sodium_max = excluded.sodium_max, sugar_max = excluded.sugar_max, creatine_min = excluded.creatine_min, workout_pct = excluded.workout_pct`,
     )
-    .bind(effectiveFrom, m.kcal, m.protein_g, m.carbs_g, m.fat_g, m.kcal_max, m.sodium_max ?? null, m.sugar_max ?? null, m.creatine_min ?? null)
+    .bind(effectiveFrom, m.kcal, m.protein_g, m.carbs_g, m.fat_g, m.kcal_max, m.sodium_max ?? null, m.sugar_max ?? null, m.creatine_min ?? null, m.workout_pct ?? null)
     .run();
 }
 
@@ -68,13 +69,22 @@ export async function setCreatine(db: D1Database, date: string, grams: number) {
   else await db.prepare("delete from creatine where date = ?1").bind(date).run();
 }
 
+/** Extra calories a day earned, rounded the same way for the day view and the calendar dots. */
+export const workoutBonus = (burned: number, pct: number | null | undefined) => Math.round((burned * (pct ?? 0)) / 100);
+
 export async function getDay(db: D1Database, date: string): Promise<DayData> {
-  const [entries, targets, creatine] = await Promise.all([
+  const [entries, targets, creatine, workouts] = await Promise.all([
     db.prepare("select e.*, f.sprite_id from entries e left join foods f on f.id = e.food_id where e.date = ?1 order by e.id").bind(date).all<Entry>(),
     targetsFor(db, date),
     db.prepare("select grams from creatine where date = ?1").bind(date).first<{ grams: number }>(),
+    workoutsOn(db, date),
   ]);
-  return { date, entries: entries.results, totals: sumEntries(entries.results), targets, trackers: sumTrackers(entries.results, creatine?.grams ?? 0) };
+  const bonus = targets ? workoutBonus(workouts.reduce((t, w) => t + w.kcal, 0), targets.workout_pct) : 0;
+  if (targets && bonus) {
+    targets.kcal += bonus;
+    if (targets.kcal_max != null) targets.kcal_max += bonus;
+  }
+  return { date, entries: entries.results, totals: sumEntries(entries.results), targets, trackers: sumTrackers(entries.results, creatine?.grams ?? 0), workouts, bonus };
 }
 
 export async function listDays(db: D1Database, from: string, to: string): Promise<DaySummary[]> {
@@ -84,12 +94,17 @@ export async function listDays(db: D1Database, from: string, to: string): Promis
          round(sum(kcal * servings), 1) as kcal, round(sum(protein_g * servings), 1) as protein_g,
          round(sum(carbs_g * servings), 1) as carbs_g, round(sum(fat_g * servings), 1) as fat_g,
          (select kcal from targets where effective_from <= entries.date order by effective_from desc limit 1) as "limit",
-         (select kcal_max from targets where effective_from <= entries.date order by effective_from desc limit 1) as "max"
+         (select kcal_max from targets where effective_from <= entries.date order by effective_from desc limit 1) as "max",
+         (select workout_pct from targets where effective_from <= entries.date order by effective_from desc limit 1) as pct,
+         (select coalesce(sum(kcal), 0) from workouts where workouts.date = entries.date and deleted = 0) as burned
        from entries where date >= ?1 and date <= ?2 group by date order by date`,
     )
     .bind(from, to)
-    .all<DaySummary>();
-  return results;
+    .all<DaySummary & { pct: number | null; burned: number }>();
+  return results.map(({ pct, burned, ...day }) => {
+    const bonus = workoutBonus(burned, pct);
+    return { ...day, limit: day.limit === null ? null : day.limit + bonus, max: day.max === null ? null : day.max + bonus };
+  });
 }
 
 // ---------- foods ----------
