@@ -20,7 +20,7 @@ export function MonthCalendar(props: { date: string; version: number; onPick: (d
 export function WeekCard(props: { date: string; version: number }) {
   const week = weekDates(props.date);
   const days = useDays(week[0], week[6], props.version);
-  const logged = week.flatMap((d) => days.get(d) ?? []);
+  const logged = week.flatMap((d) => days.get(d) ?? []).filter((d) => d.food);
   const max = Math.max(1, ...logged.map((d) => d.kcal));
   const avg = (key: "kcal" | "protein_g") => logged.reduce((t, d) => t + d[key], 0) / logged.length;
   return (

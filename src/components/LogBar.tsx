@@ -1,4 +1,4 @@
-import { ArrowUp, Camera, LoaderCircle, Search, X } from "lucide-react";
+import { ArrowUp, Camera, Dumbbell, LoaderCircle, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
@@ -13,7 +13,7 @@ export function LogBar(props: {
   /** Floats above the tab bar, always in thumb reach. */
   pinned?: boolean;
   hidden?: boolean;
-  onResult: (r: ParseResult) => void; onManual: () => void;
+  onResult: (r: ParseResult) => void; onManual: () => void; onWorkout: () => void;
 }) {
   const [text, setText] = useState("");
   const [photos, setPhotos] = useState<(Prepared & { key: number })[]>([]);
@@ -148,9 +148,14 @@ export function LogBar(props: {
             {busy || preparing ? <LoaderCircle className="breathe" /> : <ArrowUp />}
           </button>
         ) : (
-          <button className="find" aria-label="Search my foods or enter manually" onClick={props.onManual}>
-            <Search />
-          </button>
+          <>
+            <button className="find" aria-label="Add workout" onClick={props.onWorkout}>
+              <Dumbbell />
+            </button>
+            <button className="find" aria-label="Search my foods or enter manually" onClick={props.onManual}>
+              <Search />
+            </button>
+          </>
         )}
       </div>
       {preparing && <p className="note breathe">Reading photos…</p>}

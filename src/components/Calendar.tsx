@@ -5,6 +5,7 @@ import type { KeyboardEvent } from "react";
 import { api } from "../api.ts";
 import { addDays, addMonths, dayOfMonth, fullDate, longDate, monthGrid, monthName, monthTitle, todayStr, weekdayLetter } from "../dates.ts";
 import { dayDot } from "../dots.ts";
+import { DayMarks } from "./DayMarks.tsx";
 import { spring } from "../motion.tsx";
 import type { DaySummary } from "../types.ts";
 import { Sheet } from "./Sheet.tsx";
@@ -14,7 +15,7 @@ export function useDays(from: string, to: string, version = 0) {
   const [days, setDays] = useState<Map<string, DaySummary>>(new Map());
   useEffect(() => {
     let cancelled = false;
-    api.days(from, to).then(
+    api.days(from, to, true).then(
       (d) => !cancelled && setDays(new Map(d.map((x) => [x.date, x]))),
       () => {},
     );
@@ -145,7 +146,7 @@ export function Calendar(props: {
                     >
                       {on && <motion.span className="glide" layoutId={selected.length === 1 ? `${glide}-day` : `${glide}-${d}`} transition={spring} />}
                       <span className="n">{dayOfMonth(d)}</span>
-                      <span className={dayDot(days.get(d)).className} />
+                      <DayMarks day={days.get(d)} />
                     </button>
                   );
                 })}

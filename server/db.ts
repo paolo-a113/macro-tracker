@@ -87,7 +87,10 @@ export async function getDay(db: D1Database, date: string): Promise<DayData> {
   return { date, entries: entries.results, totals: sumEntries(entries.results), targets, trackers: sumTrackers(entries.results, creatine?.grams ?? 0), workouts, bonus };
 }
 
-export async function listDays(db: D1Database, from: string, to: string): Promise<DaySummary[]> {
+/** One row per day with food. `gymDays` adds days that only have a workout, which exports and syncs do not want. */
+export async function listDays(db: D1Database, from: string, to: string, gymDays = false): Promise<DaySummary[]> {
+  const gym = await db.prepare("select distinct date from workouts where deleted = 0 and date >= ?1 and date <= ?2").bind(from, to).all<{ date: string }>();
+  const worked = new Set(gym.results.map((w) => w.date));
   const { results } = await db
     .prepare(
       `select date,
@@ -101,10 +104,13 @@ export async function listDays(db: D1Database, from: string, to: string): Promis
     )
     .bind(from, to)
     .all<DaySummary & { pct: number | null; burned: number }>();
-  return results.map(({ pct, burned, ...day }) => {
+  const days: DaySummary[] = results.map(({ pct, burned, ...day }) => {
     const bonus = workoutBonus(burned, pct);
-    return { ...day, limit: day.limit === null ? null : day.limit + bonus, max: day.max === null ? null : day.max + bonus };
+    return { ...day, limit: day.limit === null ? null : day.limit + bonus, max: day.max === null ? null : day.max + bonus, workout: worked.delete(day.date), food: true };
   });
+  if (!gymDays) return days;
+  const rest = [...worked].map((date) => ({ date, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, limit: null, max: null, workout: true, food: false }));
+  return [...days, ...rest].sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // ---------- foods ----------

@@ -57,7 +57,7 @@ from your foods, with a "+" when some food has no number. All targets and amount
 
 Settings reads an Apple Health export.zip on the device and keeps only the workouts. A share of each day's active calories (80% by
 default) is added to that day's calorie goal and max. Where Garmin recorded a day, other apps' workouts that day are ignored.
-A workout can also be added by hand; a later import replaces it.
+The dumbbell beside search adds a workout by hand (a later import replaces it), and days with one show a dumbbell in the calendar.
 
 ### AI setup
 

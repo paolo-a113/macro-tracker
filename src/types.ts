@@ -99,6 +99,9 @@ export interface DaySummary extends Macros {
   /** The calorie goal and max in force that day, if set. */
   limit: number | null;
   max: number | null;
+  workout: boolean;
+  /** False for a day with a workout and nothing eaten, which is only listed when asked for. */
+  food: boolean;
 }
 
 export interface NewFood extends Macros, Extras {

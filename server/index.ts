@@ -270,7 +270,7 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
   }
   if (method === "GET" && path === "/api/days") {
     const { from, to } = range(url);
-    return json(200, await store.listDays(db, from, to));
+    return json(200, await store.listDays(db, from, to, url.searchParams.has("workouts")));
   }
 
   if (method === "POST" && path === "/api/entries") return json(201, await createEntry(db, await body(req)));

@@ -399,7 +399,7 @@ try {
   await cal.waitForTimeout(1200);
   const overBefore = await leftNow();
   await cal.locator(".pane").click();
-  await cal.getByRole("button", { name: "Add workout" }).click();
+  await cal.locator(".workouts").getByRole("button", { name: "Add workout" }).click();
   await cal.getByLabel("Calories burned").fill("250");
   await cal.getByRole("button", { name: "Save", exact: true }).click();
   await cal.locator(".bonus").waitFor();
@@ -427,6 +427,40 @@ try {
   await cal.locator(".bonus").waitFor({ state: "detached" });
   ok(true, "a workout can be deleted, and the extra goes with it");
 
+  // ---------- the workout button and calendar marks ----------
+  for (const [name, size] of [["regular", { width: 390, height: 844 }], ["small", { width: 320, height: 640 }]]) {
+    await cal.setViewportSize(size);
+    await cal.goto(BASE + "/?sky=22:30");
+    await cal.locator(".logbar").waitFor();
+    await cal.waitForTimeout(900);
+    const fits = await cal.locator(".logtext").evaluate((e) => { const c = document.createElement("canvas").getContext("2d"); const s = getComputedStyle(e); const h = getComputedStyle(e, "::placeholder"); c.font = `${h.fontWeight} ${h.fontSize} ${s.fontFamily}`; return c.measureText(e.placeholder).width <= e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) + 1; });
+    ok(fits && (await cal.getByRole("button", { name: "Add workout" }).isVisible()), `${name} phone: the workout button is in the food bar and the prompt still fits`);
+    await shot(cal, `n10-bar-${name}`);
+  }
+  await cal.setViewportSize({ width: 390, height: 844 });
+  await cal.getByLabel("Describe what you ate").fill("toast");
+  ok((await cal.getByRole("button", { name: "Add workout" }).count()) === 0, "it steps aside while typing");
+  await cal.getByLabel("Describe what you ate").fill("");
+  await post("/api/workouts", { date: day(-2), kcal: 200 });
+  await post("/api/workouts", { date: day(-20), kcal: 200 });
+  await cal.reload();
+  await cal.getByRole("button", { name: "Add workout" }).click();
+  await cal.getByLabel("Calories burned").fill("150");
+  await cal.getByRole("button", { name: "Save", exact: true }).click();
+  await cal.getByRole("dialog").waitFor({ state: "detached" });
+  await cal.locator(".week .sel .lift").waitFor({ timeout: 4000 }).then(() => ok(true, "one tap adds a workout, and the day gets a dumbbell"), () => ok(false, "one tap adds a workout, and the day gets a dumbbell"));
+  await cal.waitForTimeout(800);
+  await shot(cal, "n11-week");
+  await cal.locator(".date-label").click();
+  await cal.getByRole("dialog").locator(".calendar .lift").first().waitFor();
+  await cal.waitForTimeout(700);
+  ok(/, workout/.test(await cal.getByRole("dialog").locator(`[data-date="${day(0)}"]`).getAttribute("aria-label")), "the calendar says so too");
+  await shot(cal, "n12-calendar");
+  const plain = await (await fetch(BASE + `/api/days?from=${day(-30)}&to=${day(0)}`)).json();
+  ok(plain.length > 0 && plain.every((d) => d.food), "syncs and exports still only list days with food");
+  await cal.getByRole("button", { name: "Close" }).click();
+  await cal.getByRole("dialog").waitFor({ state: "detached" });
+
   // ---------- frost and the day menu ----------
   await cal.getByRole("button", { name: "Day options" }).click();
   await cal.waitForTimeout(500);
@@ -434,10 +468,8 @@ try {
   await cal.locator(".menu").waitFor({ state: "detached", timeout: 3000 }).then(() => ok(true, "tapping anywhere else closes the day menu"), () => ok(false, "tapping anywhere else closes the day menu"));
 
   await cal.getByRole("button", { name: "Day options" }).click();
-  await cal.getByRole("button", { name: "Add workout" }).last().click({ timeout: 3000 });
-  await cal.getByLabel("Calories burned").waitFor({ timeout: 3000 }).then(() => ok(true, "the day menu's items can be tapped"), () => ok(false, "the day menu's items can be tapped"));
-  await cal.getByRole("button", { name: "Close" }).click();
-  await cal.getByRole("dialog").waitFor({ state: "detached" });
+  await cal.getByRole("button", { name: "Select", exact: true }).click({ timeout: 3000 }).then(() => ok(true, "the day menu's items can be tapped"), () => ok(false, "the day menu's items can be tapped"));
+  await cal.getByRole("button", { name: "Cancel" }).click();
 
   // ---------- the sky through the day ----------
   const tones = [];

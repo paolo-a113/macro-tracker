@@ -48,7 +48,8 @@ export const api = {
   log: (b: { date: string; items: ParsedItem[]; note?: string; photo_id?: string }) => request<{ entries: Entry[] }>("/api/log", send("POST", b)),
 
   day: (date: string) => request<DayData>(`/api/day/${date}`),
-  days: (from: string, to: string) => request<DaySummary[]>(`/api/days?from=${from}&to=${to}`),
+  /** `gymDays` includes days with a workout and no food, for the calendar's marks. */
+  days: (from: string, to: string, gymDays = false) => request<DaySummary[]>(`/api/days?from=${from}&to=${to}${gymDays ? "&workouts" : ""}`),
 
   addWorkout: (w: { date: string; type: string; kcal: number; minutes: number | null }) => request<Workout>("/api/workouts", send("POST", w)),
   updateWorkout: (id: number, w: { type: string; kcal: number; minutes: number | null }) => request(`/api/workouts/${id}`, send("PATCH", w)),

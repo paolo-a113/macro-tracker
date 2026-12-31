@@ -18,6 +18,8 @@ const DOTS: Record<Standing, { className: string; words: string }> = {
 /** The dot under a day: green, yellow or red by its standing, grey with no limit, none with nothing logged. */
 export function dayDot(day: DaySummary | undefined): { className: string; words: string } {
   if (!day) return { className: "dot", words: "" };
-  if (day.limit === null) return { className: "dot on nogoal", words: ", food logged" };
-  return DOTS[standing(day.kcal, day.limit, day.max)];
+  const gym = day.workout ? ", workout" : "";
+  if (day.food === false) return { className: "dot", words: gym };
+  const dot = day.limit === null ? { className: "dot on nogoal", words: ", food logged" } : DOTS[standing(day.kcal, day.limit, day.max)];
+  return { className: dot.className, words: dot.words + gym };
 }

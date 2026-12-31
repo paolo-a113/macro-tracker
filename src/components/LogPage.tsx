@@ -1,10 +1,11 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, CopyPlus, Dumbbell, Ellipsis, ListChecks, MoveRight, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, CopyPlus, Ellipsis, ListChecks, MoveRight, Plus, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api.ts";
 import { addDays, dayOfMonth, daySubtitle, dayTitle, label, todayStr, weekDates, weekdayLetter } from "../dates.ts";
 import { dayDot, standing } from "../dots.ts";
+import { DayMarks } from "./DayMarks.tsx";
 import { entryMacros, fmt } from "../format.ts";
 import { Num, liquid, soft, spring } from "../motion.tsx";
 import { Bloom } from "./Bloom.tsx";
@@ -286,7 +287,7 @@ export function LogPage(props: {
     (async () => {
       try {
         const wd = weekDates(date);
-        const [d, days] = await Promise.all([api.day(date), api.days(wd[0], wd[6])]);
+        const [d, days] = await Promise.all([api.day(date), api.days(wd[0], wd[6], true)]);
         if (cancelled) return;
         setDay(d);
         setWeek(new Map(days.map((x) => [x.date, x])));
@@ -399,7 +400,7 @@ export function LogPage(props: {
             {d === date && <motion.span className="glide" layoutId="day" transition={spring} />}
             <span className="wd">{weekdayLetter(d)}</span>
             <span className="dn">{dayOfMonth(d)}</span>
-            <span className={dayDot(week.get(d)).className} />
+            <DayMarks day={week.get(d)} />
           </button>
         ))}
       </div>
@@ -425,9 +426,9 @@ export function LogPage(props: {
       )}
 
       {desktop ? (
-        <LogBar onResult={setReview} onManual={() => setAdding(true)} />
+        <LogBar onResult={setReview} onManual={() => setAdding(true)} onWorkout={() => setWorkout(null)} />
       ) : (
-        createPortal(<LogBar pinned hidden={selecting} onResult={setReview} onManual={() => setAdding(true)} />, document.body)
+        createPortal(<LogBar pinned hidden={selecting} onResult={setReview} onManual={() => setAdding(true)} onWorkout={() => setWorkout(null)} />, document.body)
       )}
 
       {day && (
@@ -445,7 +446,7 @@ export function LogPage(props: {
                 </button>
               </span>
             )}
-            {!selecting && (
+            {entries.length > 0 && !selecting && (
               <span className="menu-wrap">
                 <button className="round plain" aria-label="Day options" aria-expanded={menu} onClick={() => setMenu(!menu)}>
                   <Ellipsis />
@@ -455,19 +456,12 @@ export function LogPage(props: {
                     <>
                       {createPortal(<div className="menu-away" onClick={() => setMenu(false)} />, document.body)}
                       <motion.div className="menu" {...soft} transition={spring}>
-                        <button onClick={() => { setMenu(false); setWorkout(null); }}>
-                          <Dumbbell /> Add workout
+                        <button onClick={() => { setMenu(false); setSelecting(true); }}>
+                          <ListChecks /> Select
                         </button>
-                        {entries.length > 0 && (
-                          <>
-                            <button onClick={() => { setMenu(false); setSelecting(true); }}>
-                              <ListChecks /> Select
-                            </button>
-                            <button onClick={() => { setMenu(false); copyWholeDay(); }}>
-                              <CopyPlus /> Copy day to…
-                            </button>
-                          </>
-                        )}
+                        <button onClick={() => { setMenu(false); copyWholeDay(); }}>
+                          <CopyPlus /> Copy day to…
+                        </button>
                       </motion.div>
                     </>
                   )}
