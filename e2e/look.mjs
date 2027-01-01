@@ -345,15 +345,17 @@ try {
 
   await cal.locator(".tabbar").getByRole("button", { name: "Settings" }).click();
   await cal.locator("ul.history li").first().waitFor();
-  await cal.getByLabel("Calories").fill("1500");
-  await cal.getByLabel("Max kcal").fill("1400");
+  await cal.getByLabel("BMR").fill("1487");
+  await cal.getByLabel("Activity").fill("1.35");
+  await cal.getByLabel("Target deficit").fill("500");
+  await cal.getByLabel("Min. deficit").fill("600");
   await cal.getByRole("button", { name: "Save targets" }).click();
-  await cal.getByText(/can't be lower/).waitFor();
-  await cal.getByLabel("Max kcal").fill("1820");
+  await cal.getByText(/can't be more/).waitFor();
+  await cal.getByLabel("Min. deficit").fill("150");
+  ok(/2007.*1507.*1857/.test((await cal.locator(".plan").innerText()).replace(/,/g, "")), "Settings shows the goal it works out from the BMR", await cal.locator(".plan").innerText());
   await cal.getByRole("button", { name: "Save targets" }).click();
   await cal.getByText(/Saved\./).waitFor();
-  await cal.locator("ul.history li", { hasText: /1,?500–1,?820 kcal/ }).first().waitFor({ timeout: 5000 }).catch(() => {});
-  ok(/1500–1820 kcal|1,500–1,820 kcal/.test(await cal.locator("ul.history li").first().innerText()), "the goal and max can be changed in Settings", await cal.locator("ul.history li").first().innerText());
+  await cal.locator("ul.history li", { hasText: /1,?507–1,?857 kcal/ }).first().waitFor({ timeout: 5000 }).then(() => ok(true, "the worked-out goal and max are saved"), () => ok(false, "the worked-out goal and max are saved"));
   await cal.waitForTimeout(500);
   await checkContrast(cal, "settings");
   await shot(cal, "n5-settings");
@@ -426,6 +428,33 @@ try {
   await cal.getByRole("button", { name: "Delete workout" }).click();
   await cal.locator(".bonus").waitFor({ state: "detached" });
   ok(true, "a workout can be deleted, and the extra goes with it");
+
+  // ---------- recomp ----------
+  await cal.locator(".tabbar").getByRole("button", { name: "Settings" }).click();
+  await cal.locator("ul.history li").first().waitFor();
+  await cal.getByRole("button", { name: "Recomp" }).click();
+  await cal.getByLabel("Max surplus").waitFor();
+  ok(/1757.*2007.*2157/.test((await cal.locator(".plan").innerText()).replace(/,/g, "")) && (await cal.getByLabel("Target deficit").count()) === 0, "recomp shows its own range", await cal.locator(".plan").innerText());
+  await cal.getByRole("button", { name: "Save targets" }).click();
+  await cal.getByText(/Saved\./).waitFor();
+  await cal.locator("ul.history li", { hasText: /Recomp/ }).first().waitFor();
+  await cal.waitForTimeout(500);
+  await checkContrast(cal, "recomp settings");
+  await shot(cal, "n14-recomp");
+  await cal.getByRole("button", { name: "Lose weight" }).click();
+  await cal.getByRole("button", { name: "Save targets" }).click();
+  await cal.locator("ul.history li", { hasText: /1,?507–1,?857/ }).first().waitFor();
+  await cal.locator(".tabbar").getByRole("button", { name: "Log" }).click();
+
+  // ---------- the day's deficit ----------
+  await cal.locator(".pane").click();
+  await cal.locator(".deficit").waitFor();
+  const [said, eatenNow, goalNow] = [await cal.locator(".deficit b").innerText(), await kcalEaten(cal), await (await fetch(BASE + `/api/day/${day(0)}`)).json()];
+  ok(Number(said.replace(/\D/g, "")) === Math.abs(goalNow.targets.kcal + 500 - Number(eatenNow)), "the pane shows the day's deficit", `${said} eaten ${eatenNow} goal ${goalNow.targets.kcal}`);
+  await cal.waitForTimeout(600);
+  await shot(cal, "n13-deficit");
+  await checkContrast(cal, "deficit details");
+  await cal.locator(".pane").click();
 
   // ---------- the workout button and calendar marks ----------
   for (const [name, size] of [["regular", { width: 390, height: 844 }], ["small", { width: 320, height: 640 }]]) {

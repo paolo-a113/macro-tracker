@@ -1,4 +1,5 @@
 import { Dumbbell } from "lucide-react";
+import { todayStr } from "../dates.ts";
 import { dayDot } from "../dots.ts";
 import type { DaySummary } from "../types.ts";
 
@@ -6,7 +7,7 @@ import type { DaySummary } from "../types.ts";
 export function DayMarks({ day }: { day: DaySummary | undefined }) {
   return (
     <span className="marks" aria-hidden="true">
-      <span className={dayDot(day).className} />
+      <span className={dayDot(day, todayStr()).className} />
       {day?.workout && <Dumbbell className="lift" />}
     </span>
   );

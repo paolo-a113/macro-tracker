@@ -161,7 +161,10 @@ await shot("08-yesterday");
 // --- targets
 await page.getByRole("button", { name: "Next day" }).click();
 await page.locator(".note", { hasText: "No targets" }).getByRole("button", { name: "Set targets" }).click();
-await page.getByLabel("Calories").fill("2000");
+await page.getByLabel("BMR").fill("2000");
+await page.getByLabel("Activity").fill("1");
+await page.getByLabel("Target deficit").fill("0");
+await page.getByLabel("Min. deficit").fill("0");
 await page.getByLabel("Protein (g)").fill("150");
 await page.getByLabel("Carbs (g)").fill("200");
 await page.getByLabel("Fat (g)").fill("65");

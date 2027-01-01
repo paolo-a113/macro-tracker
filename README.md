@@ -47,8 +47,10 @@ butter-yellow in the last 10% and rose when you go over.
 
 ### Days and foods
 
-Calories have a goal and an optional max, both set in Settings. A dot under a logged day is green at or under the goal, yellow up to
-the max, and red beyond it. Opening food from another day offers **Log today**, which adds it to today and leaves the old day alone.
+The calorie goal comes from Settings: BMR × everyday activity is what a rest day burns, and the goal is that less the target deficit.
+A dot under a logged day shows the deficit it left: green at the target or better, yellow while at least the minimum deficit remains,
+and red below that. Switching to **Recomp** aims at what you burn instead: green for a small deficit, yellow for more than that or a small
+surplus, red beyond. Opening food from another day offers **Log today**, which adds it to today and leaves the old day alone.
 
 Creatine, sodium and sugar have small trackers under the macros. Tap creatine once to log the day's dose; sodium and sugar come
 from your foods, with a "+" when some food has no number. All targets and amounts can be edited in the app.

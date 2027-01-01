@@ -142,6 +142,20 @@ function CreatineAmount(props: { value: number; onSave: (g: number) => void }) {
   );
 }
 
+/** Estimated burn less what was eaten. The burn already includes the day's workout credit. */
+function Deficit({ date, burn, eaten }: { date: string; burn: number; eaten: number }) {
+  const gap = burn - eaten;
+  return (
+    <p className="deficit">
+      {gap >= 0 ? "Deficit" : "Surplus"}
+      {date === todayStr() ? " so far" : ""} <b>{fmt(Math.abs(gap))} kcal</b>
+      <small>
+        about {fmt(burn)} burned, {fmt(eaten)} eaten
+      </small>
+    </p>
+  );
+}
+
 function Totals(props: { workouts: Workout[]; bonus: number; onWorkout: (w: Workout | null) => void; trackers: Trackers; onCreatine: (g: number) => void; date: string; totals: Macros; targets: Targets | null; onSettings: () => void }) {
   const { totals: t, targets: g, trackers: side } = props;
   const dose = g?.creatine_min || 5;
@@ -222,6 +236,7 @@ function Totals(props: { workouts: Workout[]; bonus: number; onWorkout: (w: Work
                 </div>
               ))}
             </dl>
+            {g.deficit_goal != null && t.kcal > 0 && <Deficit date={props.date} burn={Math.round(g.kcal) + (g.mode === "recomp" ? 0 : g.deficit_goal)} eaten={Math.round(t.kcal)} />}
             <div className="workouts">
               {props.bonus > 0 && (
                 <p className="note">
@@ -396,7 +411,7 @@ export function LogPage(props: {
 
       <div className="week">
         {weekDates(date).map((d) => (
-          <button key={d} className={`${d === date ? "sel" : ""} ${d === today ? "today" : ""}`} aria-label={`${label(d)}${dayDot(week.get(d)).words}`} aria-pressed={d === date} onClick={() => setDate(d)}>
+          <button key={d} className={`${d === date ? "sel" : ""} ${d === today ? "today" : ""}`} aria-label={`${label(d)}${dayDot(week.get(d), today).words}`} aria-pressed={d === date} onClick={() => setDate(d)}>
             {d === date && <motion.span className="glide" layoutId="day" transition={spring} />}
             <span className="wd">{weekdayLetter(d)}</span>
             <span className="dn">{dayOfMonth(d)}</span>

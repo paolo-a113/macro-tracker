@@ -1,4 +1,5 @@
 import * as store from "./db.ts";
+import { energyPlan, recompPlan } from "../src/energy.ts";
 import * as gym from "./workouts.ts";
 import type { Env } from "./env.ts";
 import { aiStatus, parseFood } from "./ai.ts";
@@ -7,7 +8,7 @@ import { isBarcode } from "./off.ts";
 import { photoResponse, purgeOldPhotos } from "./photos.ts";
 import { ensureSprite, spriteResponse } from "./sprites.ts";
 import { EXTRA_FIELDS } from "../src/types.ts";
-import type { Extras, Food, Macros, NewFood, NewWorkout, ParsedItem, Source } from "../src/types.ts";
+import type { Extras, Food, Macros, NewFood, NewWorkout, Targets, ParsedItem, Source } from "../src/types.ts";
 
 export type { Env };
 
@@ -332,6 +333,25 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
   }
   if (method === "PUT" && path === "/api/targets") {
     const b = await body(req);
+    // With a BMR, the goal and max follow from it; without one they are taken as sent.
+    let energy: Pick<Targets, "bmr" | "activity" | "deficit_goal" | "deficit_min" | "mode" | "recomp_deficit" | "recomp_surplus"> = {};
+    if (b.bmr !== undefined && b.bmr !== null) {
+      energy = {
+        bmr: num(b.bmr, "bmr", { min: 500, max: 5000 }),
+        activity: num(b.activity, "activity", { min: 1, max: 2.5 }),
+        deficit_goal: num(b.deficit_goal, "deficit_goal", { min: 0, max: 2000 }),
+        deficit_min: num(b.deficit_min, "deficit_min", { min: 0, max: 2000 }),
+        mode: b.mode === "recomp" ? "recomp" : "cut",
+        recomp_deficit: num(b.recomp_deficit ?? 250, "recomp_deficit", { min: 0, max: 2000 }),
+        recomp_surplus: num(b.recomp_surplus ?? 150, "recomp_surplus", { min: 0, max: 2000 }),
+      };
+      if (energy.deficit_min! > energy.deficit_goal!) throw new HttpError(400, "The minimum deficit can't be more than the target deficit");
+      const plan =
+        energy.mode === "recomp"
+          ? recompPlan(energy.bmr!, energy.activity!, energy.recomp_deficit!, energy.recomp_surplus!)
+          : energyPlan(energy.bmr!, energy.activity!, energy.deficit_goal!, energy.deficit_min!);
+      Object.assign(b, { kcal: plan.kcal, kcal_max: plan.kcal_max });
+    }
     const t = macros(b, false) as Macros;
     const kcal_max = b.kcal_max === undefined || b.kcal_max === null ? null : num(b.kcal_max, "kcal_max", { min: 0, max: 100000 });
     if (kcal_max !== null && kcal_max < t.kcal) throw new HttpError(400, "The calorie max can't be lower than the goal");
@@ -339,7 +359,7 @@ async function handle(req: Request, env: Env, url: URL, ctx: ExecutionContext): 
     // A phone still running the previous version does not send these, so they carry over.
     const before = await store.targetsFor(db, from);
     const side = (k: "sodium_max" | "sugar_max" | "creatine_min") => (b[k] === undefined ? (before?.[k] ?? null) : optional(b[k], k));
-    await store.setTargets(db, from, { ...t, kcal_max, sodium_max: side("sodium_max"), sugar_max: side("sugar_max"), creatine_min: side("creatine_min"), workout_pct: b.workout_pct === undefined ? (before?.workout_pct ?? 80) : optional(b.workout_pct, "workout_pct") });
+    await store.setTargets(db, from, { ...t, ...energy, kcal_max, sodium_max: side("sodium_max"), sugar_max: side("sugar_max"), creatine_min: side("creatine_min"), workout_pct: b.workout_pct === undefined ? (before?.workout_pct ?? 80) : optional(b.workout_pct, "workout_pct") });
     return json(200, { ok: true });
   }
 

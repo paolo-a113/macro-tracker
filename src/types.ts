@@ -56,6 +56,15 @@ export interface Targets extends Macros {
   creatine_min?: number | null;
   /** How much of a workout's calories are added to the day, in percent. */
   workout_pct?: number | null;
+  /** What the goal and max are worked out from. */
+  bmr?: number | null;
+  activity?: number | null;
+  deficit_goal?: number | null;
+  deficit_min?: number | null;
+  mode?: "cut" | "recomp" | null;
+  /** Recomp only: how far under the goal is still green, and how far over is still yellow. */
+  recomp_deficit?: number | null;
+  recomp_surplus?: number | null;
 }
 
 export interface NewWorkout {
@@ -99,6 +108,8 @@ export interface DaySummary extends Macros {
   /** The calorie goal and max in force that day, if set. */
   limit: number | null;
   max: number | null;
+  /** In recomp, eating less than this is short of the goal. */
+  floor: number | null;
   workout: boolean;
   /** False for a day with a workout and nothing eaten, which is only listed when asked for. */
   food: boolean;

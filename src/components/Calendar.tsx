@@ -140,7 +140,7 @@ export function Calendar(props: {
                       data-date={d}
                       tabIndex={d === stop ? 0 : -1}
                       className={`${inMonth(d) ? "" : "out"} ${d === today ? "today" : ""} ${on ? "sel" : ""} ${between ? "between" : ""}`}
-                      aria-label={`${fullDate(d)}${dayDot(days.get(d)).words}`}
+                      aria-label={`${fullDate(d)}${dayDot(days.get(d), today).words}`}
                       aria-pressed={on}
                       onClick={() => props.onPick(d)}
                     >

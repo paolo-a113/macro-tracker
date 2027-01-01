@@ -27,7 +27,7 @@ const marks = (n: number) => Array.from({ length: n }, (_, i) => `?${i + 1}`).jo
 
 export async function targetsFor(db: D1Database, date: string): Promise<Targets | null> {
   return db
-    .prepare("select kcal, protein_g, carbs_g, fat_g, kcal_max, sodium_max, sugar_max, creatine_min, workout_pct from targets where effective_from <= ?1 order by effective_from desc limit 1")
+    .prepare("select kcal, protein_g, carbs_g, fat_g, kcal_max, sodium_max, sugar_max, creatine_min, workout_pct, bmr, activity, deficit_goal, deficit_min, mode, recomp_deficit, recomp_surplus from targets where effective_from <= ?1 order by effective_from desc limit 1")
     .bind(date)
     .first<Targets>();
 }
@@ -35,12 +35,14 @@ export async function targetsFor(db: D1Database, date: string): Promise<Targets 
 export async function setTargets(db: D1Database, effectiveFrom: string, m: Targets) {
   await db
     .prepare(
-      `insert into targets (effective_from, kcal, protein_g, carbs_g, fat_g, kcal_max, sodium_max, sugar_max, creatine_min, workout_pct) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+      `insert into targets (effective_from, kcal, protein_g, carbs_g, fat_g, kcal_max, sodium_max, sugar_max, creatine_min, workout_pct, bmr, activity, deficit_goal, deficit_min, mode, recomp_deficit, recomp_surplus) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
        on conflict(effective_from) do update set kcal = excluded.kcal, protein_g = excluded.protein_g,
          carbs_g = excluded.carbs_g, fat_g = excluded.fat_g, kcal_max = excluded.kcal_max,
-         sodium_max = excluded.sodium_max, sugar_max = excluded.sugar_max, creatine_min = excluded.creatine_min, workout_pct = excluded.workout_pct`,
+         sodium_max = excluded.sodium_max, sugar_max = excluded.sugar_max, creatine_min = excluded.creatine_min, workout_pct = excluded.workout_pct,
+         bmr = excluded.bmr, activity = excluded.activity, deficit_goal = excluded.deficit_goal, deficit_min = excluded.deficit_min,
+         mode = excluded.mode, recomp_deficit = excluded.recomp_deficit, recomp_surplus = excluded.recomp_surplus`,
     )
-    .bind(effectiveFrom, m.kcal, m.protein_g, m.carbs_g, m.fat_g, m.kcal_max, m.sodium_max ?? null, m.sugar_max ?? null, m.creatine_min ?? null, m.workout_pct ?? null)
+    .bind(effectiveFrom, m.kcal, m.protein_g, m.carbs_g, m.fat_g, m.kcal_max, m.sodium_max ?? null, m.sugar_max ?? null, m.creatine_min ?? null, m.workout_pct ?? null, m.bmr ?? null, m.activity ?? null, m.deficit_goal ?? null, m.deficit_min ?? null, m.mode ?? null, m.recomp_deficit ?? null, m.recomp_surplus ?? null)
     .run();
 }
 
@@ -99,17 +101,18 @@ export async function listDays(db: D1Database, from: string, to: string, gymDays
          (select kcal from targets where effective_from <= entries.date order by effective_from desc limit 1) as "limit",
          (select kcal_max from targets where effective_from <= entries.date order by effective_from desc limit 1) as "max",
          (select workout_pct from targets where effective_from <= entries.date order by effective_from desc limit 1) as pct,
+         (select case when mode = 'recomp' then recomp_deficit end from targets where effective_from <= entries.date order by effective_from desc limit 1) as room,
          (select coalesce(sum(kcal), 0) from workouts where workouts.date = entries.date and deleted = 0) as burned
        from entries where date >= ?1 and date <= ?2 group by date order by date`,
     )
     .bind(from, to)
-    .all<DaySummary & { pct: number | null; burned: number }>();
-  const days: DaySummary[] = results.map(({ pct, burned, ...day }) => {
+    .all<DaySummary & { pct: number | null; room: number | null; burned: number }>();
+  const days: DaySummary[] = results.map(({ pct, room, burned, ...day }) => {
     const bonus = workoutBonus(burned, pct);
-    return { ...day, limit: day.limit === null ? null : day.limit + bonus, max: day.max === null ? null : day.max + bonus, workout: worked.delete(day.date), food: true };
+    return { ...day, limit: day.limit === null ? null : day.limit + bonus, max: day.max === null ? null : day.max + bonus, floor: room === null || day.limit === null ? null : day.limit + bonus - room, workout: worked.delete(day.date), food: true };
   });
   if (!gymDays) return days;
-  const rest = [...worked].map((date) => ({ date, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, limit: null, max: null, workout: true, food: false }));
+  const rest = [...worked].map((date) => ({ date, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, limit: null, max: null, floor: null, workout: true, food: false }));
   return [...days, ...rest].sort((a, b) => a.date.localeCompare(b.date));
 }
 
